@@ -1,0 +1,15 @@
+// markdownlint configuration of this repository: the reference one in
+// templates/code-style, plus the exceptions below.
+{
+  "config": {
+    "default": true,
+    "MD013": false,
+    "MD060": false,
+    // profile/README.md centres the organization name in an h1.
+    "MD033": { "allowed_elements": ["a", "br", "details", "h1", "img", "p", "summary"] },
+    // The pull request template and the profile README do not start with a
+    // first-level heading: GitHub shows them under its own title.
+    "MD041": false
+  },
+  "gitignore": true
+}
