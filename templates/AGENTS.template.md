@@ -5,11 +5,11 @@ Also add a CLAUDE.md at the root whose first line is @AGENTS.md, followed only b
 Keep the section "Rules of the laboratory" as it is: it is the same in every repository.
 -->
 
-# Working on <PROJECT>
+# Working on `<PROJECT>`
 
 This file is the entry point for anyone who changes this repository, a person or a coding agent. It says what the project is, where each rule lives and the one path every change takes. It links to documents rather than repeating them, so that each rule has one copy.
 
-## What <PROJECT> is
+## What `<PROJECT>` is
 
 <One paragraph: what the project does, who uses it, and what it depends on.>
 
@@ -30,7 +30,7 @@ It runs what CI runs, in the same order. It is green before every push.
 | What the project does and how to use it | [`README.md`](README.md) |
 | How to set up and open a pull request | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | What changed in each version | [`CHANGELOG.md`](CHANGELOG.md) |
-| <other question> | <file> |
+| `<other question>` | `<file>` |
 
 ## Rules of the laboratory
 
