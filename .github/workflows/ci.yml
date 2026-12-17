@@ -2,7 +2,8 @@ name: CI
 
 # Section 6 of GUIDELINES.md: CI runs on every pull request. This repository
 # holds documents and workflows, so its checks are the commit messages, in
-# Conventional Commits, and the workflow files themselves.
+# Conventional Commits, the workflow files themselves, and the Markdown files,
+# through the same reusable workflow the other repositories call.
 
 on:
   pull_request:
@@ -52,3 +53,9 @@ jobs:
 
       - name: Lint the workflow files
         run: ./actionlint -color
+
+  code-style:
+    name: Code style
+    uses: ./.github/workflows/code-style.yml
+    with:
+      markdown: true
