@@ -50,7 +50,7 @@ A commit names only the people who made it. It carries no co-author line or othe
 
 Organization owners work on a branch of the repository, named `<login>/<topic>`, and reach `main` through a pull request. Everyone else, students of the laboratory included, works on a branch of a personal fork and opens the pull request from it. A workflow run by a pull request from a fork gets no repository secrets and a read-only `GITHUB_TOKEN`, so a check that needs a secret does not run on it.
 
-History on `main` is never rewritten. The one exception is removing a leaked credential, as section 9 describes, recorded as in section 10.
+History on `main` is never rewritten. There are two exceptions, each recorded as in section 10. The first is removing a leaked credential, as section 9 describes. The second is the one-time removal of the AI co-author lines committed before this section forbade them: an organization owner runs it, it changes commit messages only, never files, authors or dates, and it ends when the last affected repository is done.
 
 ## 5. Releases and the publication gate
 
@@ -117,7 +117,7 @@ Two-factor authentication is required for every account with access to the organ
 - the required CI checks pass;
 - no direct push, force push or branch deletion.
 
-Organization owners can bypass this protection for an emergency only, as principle 4 allows: a fix that cannot wait while a required check is broken by something outside the repository, or the removal of a leaked credential. Each bypass is recorded the same day in an issue in the repository, with the reason, as section 10 describes. A coding agent never bypasses.
+Organization owners can bypass this protection for an emergency only, as principle 4 allows: a fix that cannot wait while a required check is broken by something outside the repository, or the removal of a leaked credential. The one-time removal that section 4 allows is the only other case. Each bypass is recorded the same day in an issue in the repository, with the reason, as section 10 describes. A coding agent never bypasses.
 
 An owner merges once the required checks pass. `main` requires no approval, except in this repository, where a change to the guidelines needs the approval of the other owner, as section 10 says. A pull request from anyone else is reviewed before the merge by the owner named in the repository `CODEOWNERS`, who is requested automatically; GitHub accepts as code owners only accounts with write access, so `CODEOWNERS` names organization owners. What does not depend on knowing the project, such as tests, documentation and the publication gate, is checked by CI.
 
