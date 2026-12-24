@@ -5,11 +5,11 @@ Also add a CLAUDE.md at the root whose first line is @AGENTS.md, followed only b
 Keep the section "Rules of the laboratory" as it is: it is the same in every repository.
 -->
 
-# Working on <PROJECT>
+# Working on `<PROJECT>`
 
 This file is the entry point for anyone who changes this repository, a person or a coding agent. It says what the project is, where each rule lives and the one path every change takes. It links to documents rather than repeating them, so that each rule has one copy.
 
-## What <PROJECT> is
+## What `<PROJECT>` is
 
 <One paragraph: what the project does, who uses it, and what it depends on.>
 
@@ -30,7 +30,7 @@ It runs what CI runs, in the same order. It is green before every push.
 | What the project does and how to use it | [`README.md`](README.md) |
 | How to set up and open a pull request | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | What changed in each version | [`CHANGELOG.md`](CHANGELOG.md) |
-| <other question> | <file> |
+| `<other question>` | `<file>` |
 
 ## Rules of the laboratory
 
@@ -38,7 +38,7 @@ These come from the [nipscernlab guidelines](https://github.com/nipscernlab/.git
 
 1. Work on a branch named `<login>/<topic>`: in this repository if you are an organization owner, in your personal fork otherwise. Reach `main` through a pull request. Nobody pushes to `main` directly.
 2. Only the organization owners merge, once the required CI checks pass. A pull request from anyone else is reviewed first by the owner named in `CODEOWNERS`. If you need a merge, ask that owner.
-3. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/). The body says why.
+3. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/). The body says why. A commit or pull request description carries no co-author line or other mention of the agent or its model (organization guidelines, section 4).
 4. Code and documentation move together. If a change makes a sentence in the README, the manual or any document untrue, the same pull request fixes it. An outdated document is a defect, like a failing test.
 5. Every change comes with the tests that show it works.
 6. No credential enters the repository: no password, API key, token, connection string or private key. A credential that reaches a commit is reported at once so it can be revoked.
