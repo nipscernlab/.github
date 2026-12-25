@@ -14,7 +14,7 @@ The guidelines exist so that no release leaves with stale documentation, failing
 4. Rules apply to everyone, owners included. An exception is for emergencies and is recorded.
 5. Each person writes only where they work, and everyone who joins or leaves goes through a single list.
 6. What belongs to the group belongs to the organization, not to a person: accounts, tokens, code signing and domains.
-7. Software talks to software through a contract, and anything that breaks the contract fails in CI. The contract itself is defined in the laboratory API standard, a separate document.
+7. Software talks to software through a contract, and anything that breaks the contract fails in CI. The contract itself is defined in the laboratory API standard, [API.md](API.md).
 8. Tests, documentation and security are part of done. A change without tests, without documentation or with a known vulnerability is not done.
 
 ## 2. Languages
@@ -150,5 +150,4 @@ These guidelines change only by pull request to this repository, approved by an 
 
 These points are not yet decided and are not part of the guidelines until they are:
 
-- the deadline to fix a vulnerability, by severity;
-- the link to the laboratory API standard, once published.
+- the deadline to fix a vulnerability, by severity.
