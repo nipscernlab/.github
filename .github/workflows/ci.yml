@@ -2,7 +2,8 @@ name: CI
 
 # Section 6 of GUIDELINES.md: CI runs on every pull request. This repository
 # holds documents and workflows, so its checks are the commit messages, in
-# Conventional Commits, and the workflow files themselves.
+# Conventional Commits, and the workflow files themselves. It also holds the
+# API standard, so the conformance cases run against the example program.
 
 on:
   pull_request:
@@ -52,3 +53,26 @@ jobs:
 
       - name: Lint the workflow files
         run: ./actionlint -color
+
+  api:
+    name: API standard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint and check the format of the Python files
+        env:
+          RUFF: 0.17.8
+        run: |
+          pipx run "ruff==${RUFF}" check --config templates/code-style/ruff.toml api
+          pipx run "ruff==${RUFF}" format --check --config templates/code-style/ruff.toml api
+
+      - name: Run the conformance cases against the example program
+        run: python3 api/run_cases.py --program example -- python3 api/example.py serve --stdio
+
+      - name: Run them again for a program without idempotency keys
+        env:
+          EXAMPLE_IDEMPOTENCY: "off"
+        run: python3 api/run_cases.py --program example -- python3 api/example.py serve --stdio
