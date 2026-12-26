@@ -15,3 +15,17 @@ Reference configuration of the formatters and linters that [GUIDELINES.md](../..
 | `rustfmt.toml` | rustfmt |
 | `.shellcheckrc` | ShellCheck |
 | `PSScriptAnalyzerSettings.psd1` | PSScriptAnalyzer |
+| `.markdownlint-cli2.jsonc` | markdownlint |
+
+CI runs the tools through the reusable workflow [code-style.yml](../../.github/workflows/code-style.yml), which checks and never rewrites. A repository calls it from its own CI, pinned to a commit of this repository, and turns on the languages it uses:
+
+```yaml
+jobs:
+  code-style:
+    uses: nipscernlab/.github/.github/workflows/code-style.yml@<commit SHA>
+    with:
+      python: true
+      shell: true
+```
+
+The inputs are `c`, `verilog`, `web`, `python`, `rust`, `shell`, `powershell` and `markdown`, all off by default. A Rust crate whose `Cargo.toml` is not at the root names it in `rust-manifest-path`. clang-tidy and clippy need the project built and are not in the workflow yet.

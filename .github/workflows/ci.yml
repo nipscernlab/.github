@@ -2,8 +2,9 @@ name: CI
 
 # Section 6 of GUIDELINES.md: CI runs on every pull request. This repository
 # holds documents and workflows, so its checks are the commit messages, in
-# Conventional Commits, and the workflow files themselves. It also holds the
-# API standard, so the conformance cases run against the example program.
+# Conventional Commits, the workflow files themselves, and the Markdown files,
+# through the same reusable workflow the other repositories call. It also holds
+# the API standard, so the conformance cases run against the example program.
 
 on:
   pull_request:
@@ -76,3 +77,9 @@ jobs:
         env:
           EXAMPLE_IDEMPOTENCY: "off"
         run: python3 api/run_cases.py --program example -- python3 api/example.py serve --stdio
+
+  code-style:
+    name: Code style
+    uses: ./.github/workflows/code-style.yml
+    with:
+      markdown: true

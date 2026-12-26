@@ -1,0 +1,13 @@
+// Reference markdownlint configuration of nipscernlab, GUIDELINES.md section 6.
+{
+  "config": {
+    "default": true,
+    // A paragraph is written on one line, so the line length rule is off.
+    "MD013": false,
+    // Table pipes are not aligned: that is layout, like line length.
+    "MD060": false,
+    // HTML only for what Markdown cannot do, such as a centred logo.
+    "MD033": { "allowed_elements": ["a", "br", "details", "img", "p", "summary"] }
+  },
+  "gitignore": true
+}
