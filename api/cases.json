@@ -1,0 +1,3298 @@
+{
+  "standard": "1.0.0",
+  "cases": [
+    {
+      "id": "line-empty",
+      "rule": "4.1",
+      "requires": [],
+      "send": [
+        {
+          "text": ""
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32700,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARSE_ERROR"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "line-of-spaces",
+      "rule": "4.1",
+      "requires": [],
+      "send": [
+        {
+          "text": "   "
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32700,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARSE_ERROR"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "line-ending-crlf",
+      "rule": "4.1",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\"}\r"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "line-last-without-terminator",
+      "rule": "4.1",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ],
+      "final_newline": false
+    },
+    {
+      "id": "lines-answered-in-order",
+      "rule": "4.1",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\"}"
+        },
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"{program}.list_apis\"}"
+        },
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1
+          },
+          "absent": [
+            "/error"
+          ]
+        },
+        {
+          "equal": {
+            "/id": 2
+          },
+          "absent": [
+            "/error"
+          ]
+        },
+        {
+          "equal": {
+            "/id": 3
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "line-refused-then-line-served",
+      "rule": "4.1",
+      "requires": [],
+      "send": [
+        {
+          "text": "{"
+        },
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32700,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARSE_ERROR"
+          },
+          "absent": [
+            "/result"
+          ]
+        },
+        {
+          "equal": {
+            "/id": 2
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bom-at-start-of-input",
+      "rule": "4.1",
+      "requires": [],
+      "send": [
+        {
+          "text": "\ufeff{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bom-on-a-later-line",
+      "rule": "4.1",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\"}"
+        },
+        {
+          "text": "\ufeff{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1
+          },
+          "absent": [
+            "/error"
+          ]
+        },
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32700,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARSE_ERROR"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "encoding-invalid-byte",
+      "rule": "5.2 step 3",
+      "requires": [],
+      "send": [
+        {
+          "base64": "eyJqc29ucnBjIjoiMi4wIiwiaWQiOjEsIm1ldGhvZCI6Iv8ifQ=="
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32700,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_UTF8"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "encoding-overlong-form",
+      "rule": "5.2 step 3",
+      "requires": [],
+      "send": [
+        {
+          "base64": "eyJqc29ucnBjIjoiMi4wIiwiaWQiOjEsIm1ldGhvZCI6IsCvIn0="
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32700,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_UTF8"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "encoding-surrogate-bytes",
+      "rule": "5.2 step 3",
+      "requires": [],
+      "send": [
+        {
+          "base64": "eyJqc29ucnBjIjoiMi4wIiwiaWQiOjEsIm1ldGhvZCI6Iu2ggCJ9"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32700,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_UTF8"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "order-encoding-before-syntax",
+      "rule": "5.2 steps 3 and 5",
+      "requires": [],
+      "send": [
+        {
+          "base64": "e/8="
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32700,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_UTF8"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "syntax-open-brace",
+      "rule": "5.2 step 5",
+      "requires": [],
+      "send": [
+        {
+          "text": "{"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32700,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARSE_ERROR"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "syntax-two-values",
+      "rule": "5.2 step 5",
+      "requires": [],
+      "send": [
+        {
+          "text": "{} {}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32700,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARSE_ERROR"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "syntax-trailing-comma",
+      "rule": "5.2 step 5",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32700,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARSE_ERROR"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "syntax-single-quotes",
+      "rule": "5.2 step 5",
+      "requires": [],
+      "send": [
+        {
+          "text": "{'jsonrpc':'2.0','id':1}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32700,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARSE_ERROR"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "syntax-nan-is-not-json",
+      "rule": "5.2 step 5",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":NaN,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32700,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARSE_ERROR"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "syntax-comment",
+      "rule": "5.2 step 5",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\"} // call"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32700,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARSE_ERROR"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "syntax-leading-zero",
+      "rule": "5.2 step 5",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":01,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32700,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARSE_ERROR"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shape-empty-array",
+      "rule": "5.2 step 6",
+      "requires": [],
+      "send": [
+        {
+          "text": "[]"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32009,
+            "/error/data/status": "UNIMPLEMENTED",
+            "/error/data/reason": "BATCH_NOT_SUPPORTED"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shape-batch-of-one",
+      "rule": "5.2 step 6",
+      "requires": [],
+      "send": [
+        {
+          "text": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\"}]"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32009,
+            "/error/data/status": "UNIMPLEMENTED",
+            "/error/data/reason": "BATCH_NOT_SUPPORTED"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shape-number",
+      "rule": "5.2 step 6",
+      "requires": [],
+      "send": [
+        {
+          "text": "42"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "NOT_AN_OBJECT"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shape-string",
+      "rule": "5.2 step 6",
+      "requires": [],
+      "send": [
+        {
+          "text": "\"call\""
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "NOT_AN_OBJECT"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shape-null",
+      "rule": "5.2 step 6",
+      "requires": [],
+      "send": [
+        {
+          "text": "null"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "NOT_AN_OBJECT"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shape-true",
+      "rule": "5.2 step 6",
+      "requires": [],
+      "send": [
+        {
+          "text": "true"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "NOT_AN_OBJECT"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "order-shape-before-duplicate",
+      "rule": "5.2 steps 6 and 7",
+      "requires": [],
+      "send": [
+        {
+          "text": "[{\"a\":1,\"a\":2}]"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32009,
+            "/error/data/status": "UNIMPLEMENTED",
+            "/error/data/reason": "BATCH_NOT_SUPPORTED"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "duplicate-in-envelope",
+      "rule": "5.2 step 7",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"id\":2,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "DUPLICATE_MEMBER"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "duplicate-in-params",
+      "rule": "5.2 step 7",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.describe\",\"params\":{\"api\":\"{program}.list_apis\",\"api\":\"{program}.manifest\"}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "DUPLICATE_MEMBER"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "duplicate-nested",
+      "rule": "5.2 step 7",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"a\":{\"b\":[{\"c\":1,\"c\":2}]}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "DUPLICATE_MEMBER"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "duplicate-written-with-escape",
+      "rule": "5.2 step 7",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"\\u0069d\":2}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "DUPLICATE_MEMBER"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "order-duplicate-before-id",
+      "rule": "5.2 steps 7 and 8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"jsonrpc\":\"2.0\",\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "DUPLICATE_MEMBER"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-absent",
+      "rule": "5.2 step 8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "NOTIFICATION_NOT_ACCEPTED"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-null",
+      "rule": "5.2 step 8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_ID"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-fraction",
+      "rule": "5.2 step 8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1.5,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_ID"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-fraction-zero",
+      "rule": "5.2 step 8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1.0,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_ID"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-exponent",
+      "rule": "5.2 step 8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1e2,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_ID"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-boolean",
+      "rule": "5.2 step 8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":true,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_ID"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-empty-string",
+      "rule": "5.2 step 8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":\"\",\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_ID"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-object",
+      "rule": "5.2 step 8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":{},\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_ID"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-array",
+      "rule": "5.2 step 8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":[1],\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_ID"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-above-safe-range",
+      "rule": "5.2 step 8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":9007199254740992,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_ID"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-below-safe-range",
+      "rule": "5.2 step 8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":-9007199254740992,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_ID"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-largest-integer",
+      "rule": "5",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":9007199254740991,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 9007199254740991
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-smallest-integer",
+      "rule": "5",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":-9007199254740991,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": -9007199254740991
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-zero",
+      "rule": "5",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 0
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-string",
+      "rule": "5",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":\"call-7\",\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": "call-7"
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-string-of-digits-stays-a-string",
+      "rule": "5",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": "1"
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "id-string-not-ascii",
+      "rule": "5",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":\"chamada-\u00e9\",\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": "chamada-\u00e9"
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "order-id-before-jsonrpc",
+      "rule": "5.2 steps 8 and 9",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"id\":null}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_ID"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jsonrpc-absent",
+      "rule": "5.2 step 9",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"id\":7,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_JSONRPC_VERSION"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jsonrpc-other-version",
+      "rule": "5.2 step 9",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"1.0\",\"id\":7,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_JSONRPC_VERSION"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jsonrpc-as-number",
+      "rule": "5.2 step 9",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":2.0,\"id\":\"a\",\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": "a",
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_JSONRPC_VERSION"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "order-jsonrpc-before-method",
+      "rule": "5.2 steps 9 and 10",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"id\":7}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_JSONRPC_VERSION"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "method-absent",
+      "rule": "5.2 step 10",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "MISSING_METHOD"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "method-as-number",
+      "rule": "5.2 step 10",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":5}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_METHOD_TYPE"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "method-null",
+      "rule": "5.2 step 10",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":null}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_METHOD_TYPE"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "order-method-before-params",
+      "rule": "5.2 steps 10 and 11",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"params\":[]}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "MISSING_METHOD"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "params-array",
+      "rule": "5.2 step 11",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":[]}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARAMS_NOT_OBJECT"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "params-null",
+      "rule": "5.2 step 11",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":null}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARAMS_NOT_OBJECT"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "params-string",
+      "rule": "5.2 step 11",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":\"x\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARAMS_NOT_OBJECT"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "params-number",
+      "rule": "5.2 step 11",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":1}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARAMS_NOT_OBJECT"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "params-absent",
+      "rule": "5",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "params-empty-object",
+      "rule": "5",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "order-params-before-other-members",
+      "rule": "5.2 steps 11 and 12",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":[],\"extra\":1}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "PARAMS_NOT_OBJECT"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "member-unknown",
+      "rule": "5.2 step 12",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"extra\":1}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "UNKNOWN_MEMBER",
+            "/error/data/details/0/field": "/extra",
+            "/error/data/details/0/location": "envelope"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "member-auth-is-not-accepted",
+      "rule": "5.2 step 12 and 15",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"auth\":\"token\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "UNKNOWN_MEMBER"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "order-other-members-before-method",
+      "rule": "5.2 steps 12 and 13",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"zzzzzzzz.qqqqqqqq\",\"extra\":1}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "UNKNOWN_MEMBER"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "method-not-found-with-suggestion",
+      "rule": "5.2 step 13 and 7.3",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_api\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32601,
+            "/error/data/status": "NOT_FOUND",
+            "/error/data/reason": "METHOD_NOT_FOUND",
+            "/error/data/details/0/suggestions/0": "{program}.list_apis"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "method-not-found-without-suggestion",
+      "rule": "5.2 step 13 and 7.3",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"zzzzzzzz.qqqqqqqq\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32601,
+            "/error/data/status": "NOT_FOUND",
+            "/error/data/reason": "METHOD_NOT_FOUND",
+            "/error/data/details/0/suggestions": []
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "method-empty-string",
+      "rule": "5.2 step 13",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32601,
+            "/error/data/status": "NOT_FOUND",
+            "/error/data/reason": "METHOD_NOT_FOUND"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "method-name-is-case-sensitive",
+      "rule": "5.2 step 13 and 9",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.LIST_APIS\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32601,
+            "/error/data/status": "NOT_FOUND",
+            "/error/data/reason": "METHOD_NOT_FOUND"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "order-method-before-request-metadata",
+      "rule": "5.2 steps 13 and 15",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"zzzzzzzz.qqqqqqqq\",\"params\":{\"_meta\":5}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32601,
+            "/error/data/status": "NOT_FOUND",
+            "/error/data/reason": "METHOD_NOT_FOUND"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "meta-on-success",
+      "rule": "8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.describe\",\"params\":{\"api\":\"{program}.describe\"}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/result/data/name": "{program}.describe",
+            "/result/meta/request_id": 7,
+            "/result/meta/method": "{program}.describe",
+            "/result/meta/program": "{program}",
+            "/result/meta/protocol": "nips-cern/1",
+            "/result/meta/replayed": false,
+            "/result/warnings": []
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "meta-before-the-id-is-read",
+      "rule": "8 and 7.4",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"id\":2,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "DUPLICATE_MEMBER",
+            "/error/data/meta/request_id": null,
+            "/error/data/meta/method": null,
+            "/error/data/meta/api_version": null
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "meta-method-is-known-at-the-id-step",
+      "rule": "8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": null,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_ID",
+            "/error/data/meta/request_id": null,
+            "/error/data/meta/method": "{program}.list_apis"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "meta-api-version-waits-for-the-lookup",
+      "rule": "8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"extra\":1}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "UNKNOWN_MEMBER",
+            "/error/data/meta/method": "{program}.list_apis",
+            "/error/data/meta/api_version": null
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "meta-of-an-unknown-method",
+      "rule": "8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"zzzzzzzz.qqqqqqqq\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32601,
+            "/error/data/status": "NOT_FOUND",
+            "/error/data/reason": "METHOD_NOT_FOUND",
+            "/error/data/meta/method": "zzzzzzzz.qqqqqqqq",
+            "/error/data/meta/api_version": null
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "meta-method-is-cut-at-128-bytes",
+      "rule": "8",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32601,
+            "/error/data/status": "NOT_FOUND",
+            "/error/data/reason": "METHOD_NOT_FOUND",
+            "/error/data/meta/method": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "request-metadata-empty",
+      "rule": "5.1",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "request-metadata-client",
+      "rule": "5.1 and 15",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"client\":{\"name\":\"notebook\",\"version\":\"2.3.0\"}}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "request-metadata-not-an-object",
+      "rule": "5.2 step 15",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":5}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_TYPE",
+            "/error/data/details/0/field": "/_meta",
+            "/error/data/details/0/location": "params"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "request-metadata-unknown-key",
+      "rule": "5.2 step 15",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"extra\":1}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "UNKNOWN_FIELD",
+            "/error/data/details/0/field": "/_meta/extra"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "request-metadata-client-not-an-object",
+      "rule": "5.2 step 15",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"client\":\"notebook\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_TYPE",
+            "/error/data/details/0/field": "/_meta/client"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "request-metadata-client-without-version",
+      "rule": "5.2 step 15",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"client\":{\"name\":\"notebook\"}}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_VALUE",
+            "/error/data/details/0/field": "/_meta/client"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "request-metadata-client-with-extra-member",
+      "rule": "5.2 step 15",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"client\":{\"name\":\"notebook\",\"version\":\"1\",\"user\":\"x\"}}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_VALUE"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "request-metadata-client-name-empty",
+      "rule": "5.2 step 15",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"client\":{\"name\":\"\",\"version\":\"1\"}}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_VALUE"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "request-metadata-client-name-too-long",
+      "rule": "5.2 step 15",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"client\":{\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"version\":\"1\"}}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_VALUE"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "request-metadata-key-not-a-string",
+      "rule": "5.2 step 15",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"idempotency_key\":5}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_TYPE",
+            "/error/data/details/0/field": "/_meta/idempotency_key"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "request-metadata-key-not-a-uuid",
+      "rule": "5.2 step 15",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"idempotency_key\":\"again\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_VALUE",
+            "/error/data/details/0/field": "/_meta/idempotency_key"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "request-metadata-key-in-uppercase",
+      "rule": "5.2 step 15",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"idempotency_key\":\"8E03978E-40D5-43E8-BC93-6894A57F9324\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_VALUE"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "order-request-metadata-before-parameters",
+      "rule": "5.2 steps 15 and 16",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.describe\",\"params\":{\"_meta\":{\"extra\":1}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "UNKNOWN_FIELD",
+            "/error/data/details/0/field": "/_meta/extra"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "order-unknown-key-before-client",
+      "rule": "5.2 step 15",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"extra\":1,\"client\":5}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "UNKNOWN_FIELD",
+            "/error/data/details/0/field": "/_meta/extra"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "order-client-before-key",
+      "rule": "5.2 step 15",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"client\":5,\"idempotency_key\":5}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_TYPE",
+            "/error/data/details/0/field": "/_meta/client"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "parameter-missing",
+      "rule": "5.2 step 16",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.describe\",\"params\":{}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "MISSING_FIELD",
+            "/error/data/details/0/field": "/api",
+            "/error/data/details/0/location": "params",
+            "/error/data/details/0/received": null,
+            "/error/data/details/0/received_type": "absent",
+            "/error/data/meta/method": "{program}.describe"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "parameter-unknown",
+      "rule": "5.2 step 16",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"extra\":1}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "UNKNOWN_FIELD",
+            "/error/data/details/0/field": "/extra",
+            "/error/data/details/0/received": 1,
+            "/error/data/details/0/received_type": "number"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "parameter-of-the-wrong-type",
+      "rule": "5.2 step 16",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.describe\",\"params\":{\"api\":5}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_TYPE",
+            "/error/data/details/0/field": "/api",
+            "/error/data/details/0/received": 5,
+            "/error/data/details/0/received_type": "number"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "parameter-null-is-not-absent",
+      "rule": "5.2 step 16",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.describe\",\"params\":{\"api\":null}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_TYPE",
+            "/error/data/details/0/received_type": "null"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "order-unknown-before-missing",
+      "rule": "5.2 step 16",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.describe\",\"params\":{\"extra\":1}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "UNKNOWN_FIELD",
+            "/error/data/details/0/field": "/extra"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "manifest-takes-no-parameter",
+      "rule": "9",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.manifest\",\"params\":{\"api\":\"{program}.list_apis\"}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "UNKNOWN_FIELD"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "details-of-unknown-members-are-sorted",
+      "rule": "7.3",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"zeta\":1,\"alpha\":2}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32600,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "UNKNOWN_MEMBER",
+            "/error/data/details/0/field": "/alpha",
+            "/error/data/details/1/field": "/zeta"
+          },
+          "absent": [
+            "/result",
+            "/error/data/details/2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "details-of-unknown-keys-are-sorted",
+      "rule": "7.3",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"zeta\":1,\"alpha\":2}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "UNKNOWN_FIELD",
+            "/error/data/details/0/field": "/_meta/alpha",
+            "/error/data/details/1/field": "/_meta/zeta"
+          },
+          "absent": [
+            "/result",
+            "/error/data/details/2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "details-are-sorted-as-strings",
+      "rule": "7.3",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"p2\":1,\"p10\":2}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "UNKNOWN_FIELD",
+            "/error/data/details/0/field": "/p10",
+            "/error/data/details/1/field": "/p2"
+          },
+          "absent": [
+            "/result",
+            "/error/data/details/2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "details-hold-one-reason-only",
+      "rule": "5.2 step 16",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.describe\",\"params\":{\"zeta\":1}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "UNKNOWN_FIELD",
+            "/error/data/details/0/field": "/zeta"
+          },
+          "absent": [
+            "/result",
+            "/error/data/details/1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "details-past-sixteen-are-counted",
+      "rule": "7.3",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"p20\":20,\"p19\":19,\"p18\":18,\"p17\":17,\"p16\":16,\"p15\":15,\"p14\":14,\"p13\":13,\"p12\":12,\"p11\":11,\"p10\":10,\"p09\":9,\"p08\":8,\"p07\":7,\"p06\":6,\"p05\":5,\"p04\":4,\"p03\":3,\"p02\":2,\"p01\":1}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "UNKNOWN_FIELD",
+            "/error/data/details/0/field": "/p01",
+            "/error/data/details/14/field": "/p15",
+            "/error/data/details/15/field": null,
+            "/error/data/details/15/location": "params",
+            "/error/data/details/15/omitted": 5
+          },
+          "absent": [
+            "/result",
+            "/error/data/details/16"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "list-apis",
+      "rule": "9",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/result/meta/method": "{program}.list_apis",
+            "/result/warnings": []
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "describe-an-api",
+      "rule": "9",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.describe\",\"params\":{\"api\":\"{program}.list_apis\"}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/result/data/name": "{program}.list_apis"
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "describe-unknown-api-with-suggestion",
+      "rule": "9 and 7.3",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.describe\",\"params\":{\"api\":\"{program}.manifes\"}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32001,
+            "/error/data/status": "NOT_FOUND",
+            "/error/data/reason": "API_NOT_FOUND",
+            "/error/data/details/0/suggestions/0": "{program}.manifest",
+            "/error/data/details/0/field": "/api"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "describe-unknown-api-without-suggestion",
+      "rule": "9 and 7.3",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.describe\",\"params\":{\"api\":\"zzzzzzzz.qqqqqqqq\"}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32001,
+            "/error/data/status": "NOT_FOUND",
+            "/error/data/reason": "API_NOT_FOUND",
+            "/error/data/details/0/suggestions": []
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "manifest",
+      "rule": "9 and 10",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.manifest\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/result/data/protocol": "nips-cern/1",
+            "/result/data/program": "{program}"
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trace-joined",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"traceparent\":\"00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/meta/trace_id": "0af7651916cd43dd8448eb211c80319c",
+            "/result/warnings": []
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trace-joined-with-tracestate",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"traceparent\":\"00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01\",\"tracestate\":\"vendor=value\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/meta/trace_id": "0af7651916cd43dd8448eb211c80319c",
+            "/result/warnings": []
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trace-joined-by-an-error-after-step-11",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"zzzzzzzz.qqqqqqqq\",\"params\":{\"_meta\":{\"traceparent\":\"00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32601,
+            "/error/data/status": "NOT_FOUND",
+            "/error/data/reason": "METHOD_NOT_FOUND",
+            "/error/data/meta/trace_id": "0af7651916cd43dd8448eb211c80319c"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trace-ignored-not-in-the-form",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"traceparent\":\"trace\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/warnings/0/reason": "TRACEPARENT_IGNORED"
+          },
+          "absent": [
+            "/error",
+            "/result/warnings/1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trace-ignored-not-a-string",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"traceparent\":5}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/warnings/0/reason": "TRACEPARENT_IGNORED"
+          },
+          "absent": [
+            "/error",
+            "/result/warnings/1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trace-ignored-null",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"traceparent\":null}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/warnings/0/reason": "TRACEPARENT_IGNORED"
+          },
+          "absent": [
+            "/error",
+            "/result/warnings/1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trace-ignored-trace-id-all-zeros",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"traceparent\":\"00-00000000000000000000000000000000-00f067aa0ba902b7-01\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/warnings/0/reason": "TRACEPARENT_IGNORED"
+          },
+          "absent": [
+            "/error",
+            "/result/warnings/1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trace-ignored-parent-id-all-zeros",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"traceparent\":\"00-0af7651916cd43dd8448eb211c80319c-0000000000000000-01\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/warnings/0/reason": "TRACEPARENT_IGNORED"
+          },
+          "absent": [
+            "/error",
+            "/result/warnings/1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trace-ignored-other-version",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"traceparent\":\"01-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/warnings/0/reason": "TRACEPARENT_IGNORED"
+          },
+          "absent": [
+            "/error",
+            "/result/warnings/1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trace-ignored-uppercase",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"traceparent\":\"00-0AF7651916CD43DD8448EB211C80319C-00F067AA0BA902B7-01\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/warnings/0/reason": "TRACEPARENT_IGNORED"
+          },
+          "absent": [
+            "/error",
+            "/result/warnings/1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trace-ignored-with-a-trailing-space",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"traceparent\":\"00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01 \"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/warnings/0/reason": "TRACEPARENT_IGNORED"
+          },
+          "absent": [
+            "/error",
+            "/result/warnings/1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trace-ignored-with-a-fourth-part",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"traceparent\":\"00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01-00\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/warnings/0/reason": "TRACEPARENT_IGNORED"
+          },
+          "absent": [
+            "/error",
+            "/result/warnings/1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "trace-ignored-takes-tracestate-with-it",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"traceparent\":\"trace\",\"tracestate\":\"vendor=value\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/warnings/0/reason": "TRACEPARENT_IGNORED"
+          },
+          "absent": [
+            "/error",
+            "/result/warnings/1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tracestate-without-traceparent",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"tracestate\":\"vendor=value\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/warnings/0/reason": "TRACESTATE_IGNORED"
+          },
+          "absent": [
+            "/error",
+            "/result/warnings/1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tracestate-longer-than-512-bytes",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"traceparent\":\"00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01\",\"tracestate\":\"v=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/meta/trace_id": "0af7651916cd43dd8448eb211c80319c",
+            "/result/warnings/0/reason": "TRACESTATE_IGNORED"
+          },
+          "absent": [
+            "/error",
+            "/result/warnings/1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tracestate-of-512-bytes",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"traceparent\":\"00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01\",\"tracestate\":\"v=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/meta/trace_id": "0af7651916cd43dd8448eb211c80319c",
+            "/result/warnings": []
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tracestate-not-a-string",
+      "rule": "14",
+      "requires": [],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"traceparent\":\"00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01\",\"tracestate\":5}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/meta/trace_id": "0af7651916cd43dd8448eb211c80319c",
+            "/result/warnings/0/reason": "TRACESTATE_IGNORED"
+          },
+          "absent": [
+            "/error",
+            "/result/warnings/1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "no-idempotency-key-is-refused",
+      "rule": "13 and 5.2 step 15",
+      "requires": [
+        "no_idempotency"
+      ],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"idempotency_key\":\"{uuid1}\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32009,
+            "/error/data/status": "UNIMPLEMENTED",
+            "/error/data/reason": "IDEMPOTENCY_NOT_SUPPORTED",
+            "/error/data/details/0/field": "/_meta/idempotency_key"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "no-idempotency-form-is-checked-first",
+      "rule": "5.2 step 15",
+      "requires": [
+        "no_idempotency"
+      ],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"idempotency_key\":\"again\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 7,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_VALUE"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "idempotency-replay",
+      "rule": "13",
+      "requires": [
+        "idempotency"
+      ],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.describe\",\"params\":{\"api\":\"{program}.list_apis\",\"_meta\":{\"idempotency_key\":\"{uuid1}\"}}}"
+        },
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"{program}.describe\",\"params\":{\"api\":\"{program}.list_apis\",\"_meta\":{\"idempotency_key\":\"{uuid1}\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/data/name": "{program}.list_apis",
+            "/result/meta/replayed": false
+          },
+          "absent": [
+            "/error"
+          ]
+        },
+        {
+          "equal": {
+            "/id": 2,
+            "/result/data/name": "{program}.list_apis",
+            "/result/meta/replayed": true,
+            "/result/meta/request_id": 2
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "idempotency-key-with-other-parameters",
+      "rule": "13",
+      "requires": [
+        "idempotency"
+      ],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.describe\",\"params\":{\"api\":\"{program}.list_apis\",\"_meta\":{\"idempotency_key\":\"{uuid1}\"}}}"
+        },
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"{program}.describe\",\"params\":{\"api\":\"{program}.manifest\",\"_meta\":{\"idempotency_key\":\"{uuid1}\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1
+          },
+          "absent": [
+            "/error"
+          ]
+        },
+        {
+          "equal": {
+            "/id": 2,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "IDEMPOTENCY_KEY_REUSED",
+            "/error/data/details/0/field": "/_meta/idempotency_key"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "idempotency-key-with-another-method",
+      "rule": "13",
+      "requires": [
+        "idempotency"
+      ],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.list_apis\",\"params\":{\"_meta\":{\"idempotency_key\":\"{uuid1}\"}}}"
+        },
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"{program}.manifest\",\"params\":{\"_meta\":{\"idempotency_key\":\"{uuid1}\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1
+          },
+          "absent": [
+            "/error"
+          ]
+        },
+        {
+          "equal": {
+            "/id": 2,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "IDEMPOTENCY_KEY_REUSED"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "idempotency-error-is-replayed",
+      "rule": "13",
+      "requires": [
+        "idempotency"
+      ],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.describe\",\"params\":{\"api\":\"zzzzzzzz.qqqqqqqq\",\"_meta\":{\"idempotency_key\":\"{uuid1}\"}}}"
+        },
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"{program}.describe\",\"params\":{\"api\":\"zzzzzzzz.qqqqqqqq\",\"_meta\":{\"idempotency_key\":\"{uuid1}\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/error/code": -32001,
+            "/error/data/status": "NOT_FOUND",
+            "/error/data/reason": "API_NOT_FOUND",
+            "/error/data/meta/replayed": false
+          },
+          "absent": [
+            "/result"
+          ]
+        },
+        {
+          "equal": {
+            "/id": 2,
+            "/error/code": -32001,
+            "/error/data/status": "NOT_FOUND",
+            "/error/data/reason": "API_NOT_FOUND",
+            "/error/data/meta/replayed": true
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "idempotency-refused-request-records-nothing",
+      "rule": "13",
+      "requires": [
+        "idempotency"
+      ],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.describe\",\"params\":{\"_meta\":{\"idempotency_key\":\"{uuid1}\"}}}"
+        },
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"{program}.describe\",\"params\":{\"api\":\"{program}.list_apis\",\"_meta\":{\"idempotency_key\":\"{uuid1}\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "MISSING_FIELD"
+          },
+          "absent": [
+            "/result"
+          ]
+        },
+        {
+          "equal": {
+            "/id": 2,
+            "/result/meta/replayed": false
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "idempotency-different-keys-are-different-calls",
+      "rule": "13",
+      "requires": [
+        "idempotency"
+      ],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.describe\",\"params\":{\"api\":\"{program}.list_apis\",\"_meta\":{\"idempotency_key\":\"{uuid1}\"}}}"
+        },
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"{program}.describe\",\"params\":{\"api\":\"{program}.list_apis\",\"_meta\":{\"idempotency_key\":\"{uuid2}\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/meta/replayed": false
+          },
+          "absent": [
+            "/error"
+          ]
+        },
+        {
+          "equal": {
+            "/id": 2,
+            "/result/meta/replayed": false
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "idempotency-request-metadata-is-left-out",
+      "rule": "13",
+      "requires": [
+        "idempotency"
+      ],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.describe\",\"params\":{\"api\":\"{program}.list_apis\",\"_meta\":{\"idempotency_key\":\"{uuid1}\",\"client\":{\"name\":\"first\",\"version\":\"1\"}}}}"
+        },
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"{program}.describe\",\"params\":{\"api\":\"{program}.list_apis\",\"_meta\":{\"idempotency_key\":\"{uuid1}\",\"client\":{\"name\":\"second\",\"version\":\"2\"},\"traceparent\":\"00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01\"}}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/meta/replayed": false
+          },
+          "absent": [
+            "/error"
+          ]
+        },
+        {
+          "equal": {
+            "/id": 2,
+            "/result/meta/replayed": true,
+            "/result/meta/trace_id": "0af7651916cd43dd8448eb211c80319c"
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "idempotency-key-survives-the-session",
+      "rule": "13",
+      "requires": [
+        "idempotency"
+      ],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.describe\",\"params\":{\"api\":\"{program}.list_apis\",\"_meta\":{\"idempotency_key\":\"{uuid1}\"}}}"
+        },
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"{program}.describe\",\"params\":{\"api\":\"{program}.list_apis\",\"_meta\":{\"idempotency_key\":\"{uuid1}\"}}}",
+          "new_session": true
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/meta/replayed": false
+          },
+          "absent": [
+            "/error"
+          ]
+        },
+        {
+          "equal": {
+            "/id": 2,
+            "/result/data/name": "{program}.list_apis",
+            "/result/meta/replayed": true
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    }
+  ]
+}
