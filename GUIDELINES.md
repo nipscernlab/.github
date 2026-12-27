@@ -50,7 +50,7 @@ A commit names only the people who made it. It carries no co-author line or othe
 
 Organization owners work on a branch of the repository, named `<login>/<topic>`, and reach `main` through a pull request. Everyone else, students of the laboratory included, works on a branch of a personal fork and opens the pull request from it. A workflow run by a pull request from a fork gets no repository secrets and a read-only `GITHUB_TOKEN`, so a check that needs a secret does not run on it.
 
-History on `main` is never rewritten. There are two exceptions, each recorded as in section 10. The first is removing a leaked credential, as section 9 describes. The second is the one-time removal of the AI co-author lines committed before this section forbade them: an organization owner runs it, it changes commit messages only, never files, authors or dates, and it ends when the last affected repository is done.
+History on `main` is never rewritten. There are two exceptions, each recorded as in section 10. The first is removing a leaked credential, as section 9 describes. The second is the one-time removal of the AI co-author lines committed before this section forbade them. An organization owner runs it, in the repositories named in the issue that records it, and no later than 2027-02-28. It changes commit messages only, never files, authors or dates. The rewritten commits get new hashes, so the release tags that point to them move and their signatures are lost. Before each rewrite, the open pull requests of the repository are merged or closed, and whoever has a clone or a fork is warned.
 
 ## 5. Releases and the publication gate
 
