@@ -67,3 +67,20 @@ jobs:
     uses: ./.github/workflows/code-style.yml
     with:
       markdown: true
+
+  rule-commits:
+    name: Rule commit types
+    # Dependabot writes its own messages, with the type set in dependabot.yml.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check that a change to a rule makes a release
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/rule-commit-types.sh "$BASE" "$HEAD"

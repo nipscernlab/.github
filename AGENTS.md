@@ -67,6 +67,7 @@ If any of these fails, the agent does not merge and says why.
 
 ## Rules of this repository
 
+- The commit type decides the version, and the rules are the product here. `feat!` when a repository that follows the guidelines today has to change something, `feat` for a rule, template or workflow that asks no change from it, `fix` for a rule corrected or made clearer with the same meaning. `docs` is for what no other repository follows, such as the README. [`rule-commit-types.sh`](.github/scripts/rule-commit-types.sh) checks it in CI.
 - Every pull request needs the approval of an organization owner other than its author. The ruleset on `main` enforces it, and a commit pushed after the approval cancels it.
 - The laboratory sections of [`templates/AGENTS.template.md`](templates/AGENTS.template.md), from "Rules of the laboratory" to "Merging a pull request", are the same in every repository, this file included. A change to them changes both files in the same pull request.
 - This repository is public, and so are the issue and the run summary the weekly audit writes. [`audit.js`](.github/scripts/audit.js) counts people and skips private repositories; it never names either.
