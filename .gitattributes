@@ -1,0 +1,3 @@
+# GUIDELINES.md, section 6: every text file uses LF. Without this, Git for
+# Windows checks files out with CRLF and `ruff format --check` fails there.
+* text=auto eol=lf

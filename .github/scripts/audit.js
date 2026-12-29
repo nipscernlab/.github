@@ -73,8 +73,7 @@ module.exports = async ({ github, context, core, getOctokit }) => {
   const repos = (await read('repositories', () => reader.paginate(reader.rest.repos.listForOrg, { org, type: 'all', per_page: 100 }))) || []
   const active = repos.filter((r) => !r.archived).sort((a, b) => a.name.localeCompare(b.name))
   // Section 1: the guidelines cover public repositories for now, and private
-  // ones must not be named here. This repository holds the defaults and is
-  // exempt from the required files.
+  // ones must not be named here.
   const isPublic = (r) => r.visibility === 'public'
 
   const filesRows = []
@@ -95,7 +94,6 @@ module.exports = async ({ github, context, core, getOctokit }) => {
     }
     const missing = REQUIRED_FILES.filter((alts) => !alts.some((n) => names.has(n))).map((alts) => alts[0])
     const todos = [...names].filter((n) => TODO_FILE.test(n.split('/').pop()))
-    if (r.name === '.github') missing.length = 0
     if (missing.length || todos.length) {
       filesRows.push(`| ${r.name} | ${missing.join(', ') || ''} | ${todos.join(', ')} |`)
     }
