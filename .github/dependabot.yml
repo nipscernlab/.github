@@ -1,0 +1,14 @@
+# Section 9 of GUIDELINES.md: third-party actions are pinned to a commit SHA.
+# This keeps the pinned commits up to date, in one pull request a week.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns:
+          - "*"

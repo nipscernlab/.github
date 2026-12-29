@@ -1,0 +1,53 @@
+name: Commit messages
+
+# Section 4 of GUIDELINES.md: commit messages follow Conventional Commits,
+# checked in CI. A repository calls this workflow from the CI it runs on pull
+# requests:
+#
+#   on:
+#     pull_request:
+#
+#   jobs:
+#     commits:
+#       uses: nipscernlab/.github/.github/workflows/commit-messages.yml@<commit SHA>
+#
+# It reads every commit of the pull request, so it needs no input.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  conventional-commits:
+    name: Conventional Commits
+    # Dependabot writes its own messages, with links longer than the line limit
+    # of the rules. Each repository sets its commit type in dependabot.yml.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      # Installed outside the checkout, so that the package.json of the calling
+      # repository is neither read nor changed.
+      - name: Lint the commit messages of the pull request
+        env:
+          VERSION: 19.8.1
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          tools="$RUNNER_TEMP/commitlint"
+          mkdir -p "$tools"
+          echo '{ "extends": ["@commitlint/config-conventional"] }' > "$tools/commitlint.config.json"
+          npm install --prefix "$tools" --no-audit --no-fund \
+            "@commitlint/cli@${VERSION}" "@commitlint/config-conventional@${VERSION}"
+          "$tools/node_modules/.bin/commitlint" --config "$tools/commitlint.config.json" \
+            --from "$BASE" --to "$HEAD" --verbose
