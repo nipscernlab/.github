@@ -14,7 +14,7 @@ The table lists each part and who reads it.
 | [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Defaults that GitHub shows in every repository without its own version |
 | [.github/ISSUE_TEMPLATE](.github/ISSUE_TEMPLATE) and [.github/pull_request_template.md](.github/pull_request_template.md) | The default issue form and pull request template |
 | [templates](templates) | Files that each repository copies: the `AGENTS.md` template and the formatter and linter configuration |
-| [.github/workflows](.github/workflows) | The CI (continuous integration) of this repository, the reusable code style workflow and the weekly audit |
+| [.github/workflows](.github/workflows) | The CI (continuous integration) of this repository, the reusable workflows that check code style ([code-style.yml](.github/workflows/code-style.yml)) and commit messages ([commit-messages.yml](.github/workflows/commit-messages.yml)), and the weekly audit |
 
 ## How to use it from another repository
 
