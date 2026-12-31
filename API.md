@@ -1,6 +1,6 @@
 # nipscernlab API standard
 
-Version 1.1.0. It takes effect when this file is merged. A program that already offers an API follows it from the next time someone works on that API, and no date is fixed.
+Version 1.2.0. It takes effect when this file is merged. A program that already offers an API follows it from the next time someone works on that API, and no date is fixed.
 
 This document is the laboratory API standard that principle 7 of the [guidelines](GUIDELINES.md) refers to. It applies to every program that offers an API to another program: an interface, a script, a test bench or a coding agent. It is normative. A program implements exactly what it says, and anything that breaks it fails in CI. The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
@@ -20,10 +20,10 @@ Four things have a version, and they move separately.
 
 | What | Form | Changes when |
 |---|---|---|
-| This standard | Semantic version, `1.1.0` | By pull request to this repository. |
+| This standard | Semantic version, `1.2.0` | By pull request to this repository. |
 | The protocol | `nips-cern/1`, in `meta.protocol` and in the manifest | The name is the same in every program. The number after the slash is the major version of this standard. It changes only when a message shape changes in a way that breaks a caller: a member removed, a type changed, a status added or removed, the code table changed. |
 | Each API | Semantic version | MAJOR: a parameter or output member removed or renamed, a type changed, an optional parameter made required. MINOR: an optional parameter or an output member added. PATCH: a fix that changes no schema. |
-| The manifest | `schema_version`, semantic, `1.0.0` | The same rules, applied to the shape of the manifest. |
+| The manifest | `schema_version`, semantic, `1.1.0` | The same rules, applied to the shape of the manifest. |
 
 The version of the program itself is reported in `meta.program_version`.
 
@@ -42,11 +42,11 @@ A request is a [JSON-RPC 2.0](https://www.jsonrpc.org/specification) message. Th
 | Unknown members and repeated member names are not addressed. | Both are refused. | One unambiguous reading of every message. |
 | `error.data` is free. | `error.data` has a fixed shape, section 7. | Callers depend on its content. |
 
-A program sends responses only. It never sends a request or a notification to its caller.
+A program sends responses only, with one exception: a program that offers events sends them, as notifications, to a caller that subscribed, section 21. It never sends a request to its caller.
 
 ## 4. Transport
 
-The part of a program that implements this standard does not depend on a transport. It receives the bytes of one request message and returns the bytes of one response message. It never returns nothing and never returns more than one message. A transport only moves those bytes, and it changes neither the envelope nor the APIs.
+The part of a program that implements this standard does not depend on a transport. It receives the bytes of one request message and returns the bytes of one response message. It never returns nothing and never returns more than one message. A transport only moves those bytes, and it changes neither the envelope nor the APIs. An event is not a response, and section 21 says how it travels.
 
 - A message is UTF-8 encoded JSON text, RFC 8259, without a byte order mark.
 - A response is returned for any input bytes, including bytes that are not UTF-8, are not JSON or exceed a limit.
@@ -303,10 +303,10 @@ The reasons this standard defines are common to every program:
 | Status | Common reasons |
 |---|---|
 | `INVALID_ARGUMENT` | The reasons in the first two rows of 7.1, and `MISSING_FIELD`, `UNKNOWN_FIELD`, `INVALID_TYPE`, `INVALID_VALUE`, `INVALID_PAGE_TOKEN`, `IDEMPOTENCY_KEY_REUSED`. |
-| `NOT_FOUND` | `METHOD_NOT_FOUND`, `API_NOT_FOUND`. |
+| `NOT_FOUND` | `METHOD_NOT_FOUND`, `API_NOT_FOUND`, `EVENT_TYPE_NOT_FOUND`. |
 | `UNAUTHENTICATED` | `MISSING_CREDENTIAL`, `INVALID_CREDENTIAL`. |
 | `PERMISSION_DENIED` | `METHOD_NOT_PERMITTED`. |
-| `UNIMPLEMENTED` | `BATCH_NOT_SUPPORTED`, `IDEMPOTENCY_NOT_SUPPORTED`. |
+| `UNIMPLEMENTED` | `BATCH_NOT_SUPPORTED`, `IDEMPOTENCY_NOT_SUPPORTED`, `EVENTS_NOT_ON_TRANSPORT`. |
 | `RESOURCE_EXHAUSTED` | `REQUEST_TOO_LARGE`, `NESTING_TOO_DEEP`, `RESPONSE_TOO_LARGE`, `QUEUE_FULL`. |
 | `DEADLINE_EXCEEDED` | `TIMEOUT`. |
 | `UNAVAILABLE` | `TOO_MANY_ABANDONED_WORKERS`. |
@@ -337,7 +337,7 @@ A reason MAY add members after these, listed for that reason in the catalogue, s
 
 When an error reports several problems, its details are sorted by `field`, compared as strings by Unicode code point, so `/p10` comes before `/p2`. When more than 16 problems are found, the first 15 in that order are reported. The sixteenth has `field: null` and the `location` of the others, and says how many were left out, in its `hint` and in the added member `omitted`.
 
-When a method name is not registered, the `METHOD_NOT_FOUND` detail carries `suggestions`, and so does the `API_NOT_FOUND` detail: at most three registered names within a Levenshtein distance of 3 of the received name, counted in Unicode code points, ordered by distance and then by code point.
+When a method name is not registered, the `METHOD_NOT_FOUND` detail carries `suggestions`, and so do the `API_NOT_FOUND` and `EVENT_TYPE_NOT_FOUND` details: at most three registered names within a Levenshtein distance of 3 of the received name, counted in Unicode code points, ordered by distance and then by code point.
 
 ### 7.4 What an error never does
 
@@ -396,13 +396,14 @@ Top-level members, in this order:
 | Member | Content |
 |---|---|
 | `$schema` | `https://json-schema.org/draft/2020-12/schema` |
-| `schema_version` | `1.0.0` |
+| `schema_version` | `1.1.0` |
 | `protocol` | `nips-cern/1` |
 | `program`, `program_version` | As in `meta`. |
-| `capabilities` | `{"notifications": false, "batch": false, "cancellation": {"accepted", "method"}, "idempotency": {"accepted", "retention_s"}, "transports": [...], "limits": {...}}`. `transports` lists `stdio` and, when offered, `pipe` and `http`. `limits` is an object with `max_request_bytes`, `max_nesting_depth`, `max_id_string_bytes`, `default_max_output_bytes` and `default_timeout_ms`, and with `max_abandoned_workers` and the bounds of section 12 when the program has them. Each value is the one the code enforces, and a test compares them. |
+| `capabilities` | `{"notifications", "batch": false, "cancellation": {"accepted", "method"}, "idempotency": {"accepted", "retention_s"}, "transports": [...], "limits": {...}}`. `notifications` is `true` when the program offers events, section 21, and `false` otherwise. `transports` lists `stdio` and, when offered, `pipe` and `http`. `limits` is an object with `max_request_bytes`, `max_nesting_depth`, `max_id_string_bytes`, `default_max_output_bytes` and `default_timeout_ms`, and with `max_abandoned_workers` the bounds of section 12 and `max_queued_events` when the program has them. Each value is the one the code enforces, and a test compares them. |
 | `errors` | `{"statuses": [...], "reasons": [...], "warnings": [...]}`. `statuses` has the sixteen statuses in the order of 7.1, each as `{"status", "codes", "exit_code"}`, with `codes` in the order of that table. `reasons` has every reason of the catalogue as `{"reason", "status"}`, sorted by reason. `warnings` has every warning of the catalogue, sorted. |
 | `$defs` | The shared schemas, written once and referenced with `$ref`. |
 | `apis` | One entry per API, sorted by `name`. |
+| `events` | One entry per type of event, sorted by `type`, section 21.4. Present only when `notifications` is `true`. |
 
 Each API entry has, in this order:
 
@@ -572,6 +573,9 @@ A program conforms to a version of this standard when its CI runs the conformanc
 | `succeeded`, `diagnostics` and `files` have the form of section 6 in the result schemas and in the examples | The runner, on the manifest |
 | `succeeded`, `diagnostics`, `files` and the paths follow sections 6 and 11.1 in real calls, and `call` ends with 3 | Program tests |
 | A call refused at step 18 records nothing under its key | Program tests |
+| The subscription of section 21 is accepted, replaced and refused, when offered, and a program without events has no `subscribe` | Conformance cases |
+| The manifest declares the events, and an event line has the form of section 21.2 | The runner |
+| Events go only to a subscriber, in order, before the response of their call, and a full queue drops them | Program tests |
 | Limits are enforced at the limit and one past it | Program tests |
 | Deadlines and abandoned calls follow section 11 | Program tests |
 | `pipe` and `http`, when offered, return the same messages as `stdio` | Program tests |
@@ -585,7 +589,7 @@ The conformance cases are data. They live in `api/cases.json` of this repository
 
 The third file there, `api/example.py`, is the invented program of the examples, written out in one file with only the Python standard library. The CI of this repository runs the cases against it, so that the standard, the cases and the runner are checked against each other. It is also the shortest place to see every rule at work. A fourth file, `api/test_example.py`, holds the tests that no case can hold, because they need an API of the program itself.
 
-The file is `{"standard": "1.1.0", "cases": [...]}`, and a case is an object:
+The file is `{"standard": "1.2.0", "cases": [...]}`, and a case is an object:
 
 ```json
 {
@@ -606,7 +610,7 @@ The file is `{"standard": "1.1.0", "cases": [...]}`, and a case is an object:
 |---|---|
 | `id` | The name of the case, unique in the file and never reused. |
 | `rule` | The section and step the case checks. |
-| `requires` | What the case needs, read from `capabilities.idempotency` in the manifest: `idempotency` or `no_idempotency`. A case whose requirement is not met is skipped and reported as skipped. |
+| `requires` | What the case needs, read from `capabilities` in the manifest: `idempotency` or `no_idempotency`, and `events` or `no_events`. A case whose requirement is not met is skipped and reported as skipped. |
 | `send` | The lines of one session, in order. A line is `{"text": "..."}`, sent as UTF-8, or `{"base64": "..."}`, sent as raw bytes. In a text, `{program}` is replaced with the name of the program, and `{uuid1}` to `{uuid9}` with nine UUIDs the runner creates at random each time it runs the case, so that a case with an idempotency key can be run again. Each line is followed by `\n`, except the last one when the case carries `"final_newline": false`. A line that carries `"new_session": true` is sent in a new session, started after the one before it has ended, so that a case can check what survives a restart. |
 | `expect` | One entry per line sent, in the same order. `equal` maps JSON Pointers into the response to the exact value expected there, with the same replacements as in `send`. Values are compared as JSON values, and an integer is never equal to a boolean. `absent` lists pointers that must not exist. |
 
@@ -614,7 +618,7 @@ A runner first calls `<program>.manifest` and checks the answer against sections
 
 The runner then runs each case in a new session of `<program> serve --stdio`: it starts the program, writes the lines, closes the input and reads the output to the end. Besides what the case expects, it checks in every case that:
 
-- the output has exactly one line per line sent, and each one is a response message;
+- the output has exactly one response message per line sent, and any other line is an event of section 21, in a session that subscribed;
 - a success has `data`, `meta` and `warnings`, and an error has `code`, `message` and `data` with `status`, `reason`, `details` and `meta`, each in the order of sections 6 and 7;
 - `meta` begins with the members of section 8, and each detail with the members of 7.3, in order and with the right types;
 - `code` is the one the table in 7.1 gives for the `status` and the `reason`;
@@ -639,6 +643,7 @@ This section is not normative. It records where each part comes from, as read in
 | Diagnostics | [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html). GCC, Clang and Verilator write it too. SARIF itself lets a base folder come without its `uri`, to hide a user name. |
 | Pages | Google's [AIP-158](https://google.aip.dev/158): `page_size`, `page_token` and `next_page_token`. |
 | Idempotency keys | Google's [AIP-155](https://google.aip.dev/155) and the IETF draft "The Idempotency-Key HTTP Header Field", revision 09 of November 2026: a UUID as key, a fingerprint of the request, and separate errors for a key reused and a call still running. |
+| Events | [CloudEvents 1.0](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md), sent as a JSON-RPC notification. LSP and MCP report progress with notifications too. CloudEvents recommends a reversed domain name at the start of `type`. The names here have none, because `source` already names the program. |
 | Trace context | The W3C [Trace Context](https://www.w3.org/TR/trace-context/) recommendation, which requires an invalid `traceparent` to be ignored. Only version `00` is read. |
 | Credentials | MCP, which takes credentials from the environment on stdio, and [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) for the bearer token on HTTP. |
 | The command line | The [Command Line Interface Guidelines](https://clig.dev/): exit codes, standard output for data, standard error for messages. |
@@ -648,3 +653,69 @@ The standard has a protocol of its own, close to MCP, for two reasons. MCP chang
 Not every SARIF file in circulation is valid. In a test of December 2026, Verilator 5.048 wrote one with a comma missing. A program that passes on the output of a tool reads it and writes its own log, and never copies the text.
 
 A program that also serves MCP keeps this standard's codes out of MCP protocol errors, because MCP reserves -32020 to -32099 for itself and treats -32000 to -32019 as legacy. An API error becomes an MCP tool result with `isError: true` that carries `status`, `reason` and `details`.
+
+## 21. Events
+
+This section is normative. It comes last so that no other section changes its number.
+
+An event tells a caller that something happened, such as the progress of a call, without the caller asking again and again. Events are optional. A program that offers them declares `"notifications": true`, and a caller that never subscribes sees no difference.
+
+An event only informs. The outcome of a call is always in its response, so a caller that loses an event loses no result. A program never makes a caller depend on an event.
+
+### 21.1 Subscribing
+
+A program that offers events has one more API in its own namespace, `<program>.subscribe`, with one parameter, `types`: an array of event types, each once.
+
+- The array replaces the subscription of the session. An empty array ends it. The result is `{"types": [...]}`, the types subscribed from then on, sorted.
+- A type the manifest does not list gives `NOT_FOUND`, reason `EVENT_TYPE_NOT_FOUND`, with `suggestions` by the rule of 7.3, and the subscription stays as it was.
+- A subscription belongs to one session of `stdio` or to one connection of `pipe`, starts empty and ends with it.
+- `http` and `<program> call` carry one call and no session. There `subscribe` gives `UNIMPLEMENTED`, reason `EVENTS_NOT_ON_TRANSPORT`. Events between machines are outside this version of the standard.
+
+### 21.2 The message
+
+An event is one line in the direction of the responses. It is a JSON-RPC notification: it has `method` and no `id`, so it is never taken for a response.
+
+```json
+{"jsonrpc": "2.0", "method": "example.event", "params": {
+  "specversion": "1.0",
+  "id": "4",
+  "source": "/example/5b0c6f1e9a7d4c32",
+  "type": "items.build_progressed",
+  "time": "2026-12-31T15:04:05.000123Z",
+  "data": {"request_id": 7, "percent": 60}
+}}
+```
+
+`method` is always `<program>.event`, a name no API has. `params` is an event of CloudEvents 1.0 with exactly these members, in this order:
+
+| Member | Rule |
+|---|---|
+| `specversion` | `"1.0"`, the version of CloudEvents. |
+| `id` | The number of the event in the session, in decimal, from `"1"` up, one more for each event of a type the caller subscribed to. |
+| `source` | `/<program>/<session>`, where `<session>` is 16 lowercase hexadecimal characters chosen at random for each session. `source` and `id` together identify an event. |
+| `type` | What happened. A name of the form of section 9, with a verb in the past: `items.build_progressed`. |
+| `time` | When it happened, in the format of `started_at`. |
+| `data` | An object, described by the schema of the type in the manifest. An event about a call has the member `request_id`, the `id` of that call. |
+
+An event line has at most `default_max_output_bytes` bytes. It carries no credential, and its paths follow section 11.1. Sending an event writes no call record.
+
+### 21.3 Order and loss
+
+- The events of a session arrive in the order of their `id`, each at most once.
+- An event about a call arrives before the response to that call. After the response there is none, even when the execution goes on after a `TIMEOUT`.
+- An event never holds back a call or a response. A program keeps at most `max_queued_events` events waiting to be written, and drops a new one when the queue is full. The dropped event uses its `id`, so the caller sees a gap in the numbers and knows that something was lost.
+- An event is never sent again, and nothing that happened before the subscription or outside the session is sent. A caller that needs the state asks for it with a call.
+
+### 21.4 In the manifest
+
+Each entry of `events` has, in this order:
+
+| Member | Content |
+|---|---|
+| `type` | The name of 21.2. |
+| `version` | Semantic, by the rules of an API in section 2, applied to `data`. |
+| `summary` | One line, no full stop, what happened. |
+| `description` | When it is sent, how often, and what a caller does with it. |
+| `data` | JSON Schema 2020-12 of the member `data`. It is an object schema. |
+
+Callers MUST ignore members of `data` they do not know.

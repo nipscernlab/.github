@@ -1,5 +1,5 @@
 {
-  "standard": "1.1.0",
+  "standard": "1.2.0",
   "cases": [
     {
       "id": "line-empty",
@@ -3290,6 +3290,149 @@
           },
           "absent": [
             "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "events-empty-subscription",
+      "rule": "21.1",
+      "requires": [
+        "events"
+      ],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.subscribe\",\"params\":{\"types\":[]}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/result/data": {
+              "types": []
+            }
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "events-unknown-type",
+      "rule": "21.1",
+      "requires": [
+        "events"
+      ],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.subscribe\",\"params\":{\"types\":[\"nothing.has_happened\"]}}"
+        },
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"{program}.subscribe\",\"params\":{\"types\":[]}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/error/code": -32001,
+            "/error/data/status": "NOT_FOUND",
+            "/error/data/reason": "EVENT_TYPE_NOT_FOUND",
+            "/error/data/details/0/field": "/types/0",
+            "/error/data/details/0/location": "params"
+          },
+          "absent": [
+            "/result"
+          ]
+        },
+        {
+          "equal": {
+            "/id": 2,
+            "/result/data": {
+              "types": []
+            }
+          },
+          "absent": [
+            "/error"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "events-types-are-required",
+      "rule": "21.1",
+      "requires": [
+        "events"
+      ],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.subscribe\"}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "MISSING_FIELD",
+            "/error/data/details/0/field": "/types"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "events-repeated-type",
+      "rule": "21.1",
+      "requires": [
+        "events"
+      ],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.subscribe\",\"params\":{\"types\":[\"a.b\",\"a.b\"]}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/error/code": -32602,
+            "/error/data/status": "INVALID_ARGUMENT",
+            "/error/data/reason": "INVALID_VALUE",
+            "/error/data/details/0/field": "/types"
+          },
+          "absent": [
+            "/result"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "events-not-offered",
+      "rule": "21",
+      "requires": [
+        "no_events"
+      ],
+      "send": [
+        {
+          "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{program}.subscribe\",\"params\":{\"types\":[]}}"
+        }
+      ],
+      "expect": [
+        {
+          "equal": {
+            "/id": 1,
+            "/error/code": -32601,
+            "/error/data/status": "NOT_FOUND",
+            "/error/data/reason": "METHOD_NOT_FOUND"
+          },
+          "absent": [
+            "/result"
           ]
         }
       ]

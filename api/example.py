@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A minimal program that follows the nipscernlab API standard, version 1.1.0.
+"""A minimal program that follows the nipscernlab API standard, version 1.2.0.
 
 It is the invented program `example` that the standard uses in its examples. It exists
 for two reasons. The conformance cases in `cases.json` are run against it, so the cases,
@@ -12,7 +12,7 @@ It offers the `stdio` transport and the three commands of section 17:
     python example.py call items.get '{"name": "alpha"}'
     python example.py manifest
 
-It offers idempotency keys and does not offer cancellation, `pipe` or `http`. Two things
+It offers idempotency keys and events and does not offer cancellation, `pipe` or `http`. Two things
 a real program keeps are left out to stay small: the versioned manifest file and the
 `docs/` files of section 18.
 
@@ -21,6 +21,7 @@ Environment:
     EXAMPLE_DATA_DIR      where the items and the idempotency keys are kept
     EXAMPLE_IDEMPOTENCY   `off` turns the idempotency capability off, so that the cases
                           for a program without it can be run too
+    EXAMPLE_EVENTS        `off` turns the events of section 21 off, for the same reason
     EXAMPLE_LOG_FORMAT    `text`, the default, or `json`
 
 The store assumes one process at a time. Needs Python 3.11 or later and nothing else.
@@ -33,6 +34,7 @@ import hashlib
 import json
 import os
 import platform
+import queue
 import re
 import secrets
 import sys
@@ -45,9 +47,9 @@ from typing import Any
 from urllib.parse import quote
 
 PROGRAM = "example"
-PROGRAM_VERSION = "1.1.0"
+PROGRAM_VERSION = "1.2.0"
 PROTOCOL = "nips-cern/1"
-SCHEMA_VERSION = "1.0.0"
+SCHEMA_VERSION = "1.1.0"
 ERROR_DOCS = "docs/ERRORS.md"
 
 LIMITS = {
@@ -67,6 +69,9 @@ MAX_DIAGNOSTICS = 100
 NEGATIVE_OUTCOME_EXIT_CODE = 3
 RETENTION_S = 86400
 IDEMPOTENCY = os.environ.get("EXAMPLE_IDEMPOTENCY", "on") != "off"
+EVENTS_OFFERED = os.environ.get("EXAMPLE_EVENTS", "on") != "off"
+if EVENTS_OFFERED:
+    LIMITS["max_queued_events"] = 256
 LOG_FORMAT = os.environ.get("EXAMPLE_LOG_FORMAT", "text")
 BOM = b"\xef\xbb\xbf"
 
@@ -128,12 +133,14 @@ REASONS = {
     "IDEMPOTENCY_KEY_REUSED": "INVALID_ARGUMENT",
     "METHOD_NOT_FOUND": "NOT_FOUND",
     "API_NOT_FOUND": "NOT_FOUND",
+    "EVENT_TYPE_NOT_FOUND": "NOT_FOUND",
     "ITEM_NOT_FOUND": "NOT_FOUND",
     "PATH_NOT_FOUND": "NOT_FOUND",
     "ITEM_ALREADY_EXISTS": "ALREADY_EXISTS",
     "PATH_NOT_USABLE": "FAILED_PRECONDITION",
     "BATCH_NOT_SUPPORTED": "UNIMPLEMENTED",
     "IDEMPOTENCY_NOT_SUPPORTED": "UNIMPLEMENTED",
+    "EVENTS_NOT_ON_TRANSPORT": "UNIMPLEMENTED",
     "REQUEST_TOO_LARGE": "RESOURCE_EXHAUSTED",
     "NESTING_TOO_DEEP": "RESOURCE_EXHAUSTED",
     "RESPONSE_TOO_LARGE": "RESOURCE_EXHAUSTED",
@@ -451,7 +458,9 @@ def random_hex(size: int) -> str:
 
 
 class Call:
-    def __init__(self) -> None:
+    def __init__(self, session: Session | None = None) -> None:
+        self.session = session
+        self.answered = False
         self.started = datetime.now(UTC)
         self.clock = time.monotonic_ns()
         self.request_id: str | int | None = None
@@ -463,6 +472,11 @@ class Call:
         self.client: dict[str, str] | None = None
         self.replayed = False
         self.warnings: list[dict[str, str]] = []
+
+    def emit(self, kind: str, **data: Any) -> None:
+        """Section 21: tell the caller of this call, when it subscribed to `kind`."""
+        if self.session:
+            self.session.emit(self, kind, {"request_id": self.request_id, **data})
 
     def warn(self, reason: str) -> None:
         self.warnings.append({"reason": reason, "message": WARNINGS[reason]})
@@ -487,6 +501,73 @@ class Call:
 
 def timestamp(moment: datetime) -> str:
     return moment.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+# --------------------------------------------------------------------------------------
+# Sessions and events, section 21
+# --------------------------------------------------------------------------------------
+
+
+class Session:
+    """One `stdio` session: its subscription and the one writer of its output.
+
+    Responses and events leave through one queue, so they keep their order. Only events
+    are bounded, and only they can be dropped.
+    """
+
+    def __init__(self, writer: Any) -> None:
+        self.writer = writer
+        self.types: set[str] = set()
+        self.source = f"/{PROGRAM}/{random_hex(8)}"
+        self.last = 0
+        self.waiting = 0
+        self.lock = threading.Lock()
+        self.lines: queue.SimpleQueue[tuple[bytes, bool] | None] = queue.SimpleQueue()
+        self.thread = threading.Thread(target=self.write)
+        self.thread.start()
+
+    def emit(self, call: Call, kind: str, data: dict[str, Any]) -> None:
+        with self.lock:
+            if kind not in self.types or call.answered:
+                return
+            self.last += 1
+            if self.waiting >= LIMITS["max_queued_events"]:
+                return
+            event = {
+                "specversion": "1.0",
+                "id": str(self.last),
+                "source": self.source,
+                "type": kind,
+                "time": timestamp(datetime.now(UTC)),
+                "data": data,
+            }
+            message = {"jsonrpc": "2.0", "method": f"{PROGRAM}.event", "params": event}
+            self.waiting += 1
+            self.lines.put((json_text(message).encode("ascii"), True))
+
+    def respond(self, call: Call, response: bytes) -> None:
+        """Send the response of `call`. No event of that call is sent after it."""
+        with self.lock:
+            call.answered = True
+            self.lines.put((response, False))
+
+    def close(self) -> None:
+        """Write what is waiting and end."""
+        self.lines.put(None)
+        self.thread.join()
+
+    def write(self) -> None:
+        while (one := self.lines.get()) is not None:
+            line, is_event = one
+            self.writer.write(line + b"\n")
+            self.writer.flush()
+            if is_event:
+                with self.lock:
+                    self.waiting -= 1
+
+
+# The call a worker thread is serving, for the APIs that need it.
+CURRENT = threading.local()
 
 
 # --------------------------------------------------------------------------------------
@@ -816,9 +897,11 @@ def check_value(value: Any, rule: dict[str, Any], where: str) -> tuple[str, dict
     kind = rule["type"]
     if kind == "string":
         fits = isinstance(value, str)
+    elif kind == "array":
+        fits = isinstance(value, list) and all(isinstance(one, str) for one in value)
     else:
         fits = isinstance(value, int) and not isinstance(value, bool)
-    article = "an" if kind == "integer" else "a"
+    article = "an" if kind in ("integer", "array") else "a"
     if not fits:
         return "INVALID_TYPE", detail(
             where, "params", f"{article} {kind}", value, f"Send {article} {kind}."
@@ -830,6 +913,8 @@ def check_value(value: Any, rule: dict[str, Any], where: str) -> tuple[str, dict
         wrong = size < rule.get("minLength", 0) or size > rule.get("maxLength", size)
         wrong = wrong or ("pattern" in rule and not matches(rule["pattern"], value))
         wrong = wrong or ("enum" in rule and value not in rule["enum"])
+    elif kind == "array":
+        wrong = len(value) > rule["maxItems"] or len(set(value)) != len(value)
     else:
         wrong = value < rule.get("minimum", value) or value > rule.get("maximum", value)
     if wrong:
@@ -1028,7 +1113,9 @@ WORKERS = threading.Lock()
 ABANDONED = [0]
 
 
-def execute(api: dict[str, Any], arguments: dict[str, Any], key: str | None) -> dict[str, Any]:
+def execute(
+    api: dict[str, Any], arguments: dict[str, Any], key: str | None, call: Call
+) -> dict[str, Any]:
     """Run the API under its deadline and return the outcome of the execution."""
     bound = LIMITS["max_abandoned_workers"]
     if ABANDONED[0] >= bound:
@@ -1051,6 +1138,7 @@ def execute(api: dict[str, Any], arguments: dict[str, Any], key: str | None) -> 
     box: dict[str, Any] = {}
 
     def work() -> None:
+        CURRENT.call = call
         try:
             produced = api["handler"](arguments)
             data, warnings = produced if isinstance(produced, tuple) else (produced, [])
@@ -1130,7 +1218,7 @@ def serve(raw: bytes, overflow: bool, call: Call) -> Any:
     check_params(arguments, api)
     outcome = look_up_key(key, fingerprint(api["name"], arguments)) if key else None
     if outcome is None:
-        outcome = execute(api, arguments, key)
+        outcome = execute(api, arguments, key, call)
     else:
         call.replayed = True
     if "error" in outcome:
@@ -1139,12 +1227,15 @@ def serve(raw: bytes, overflow: bool, call: Call) -> Any:
     return outcome["data"]
 
 
-def handle(raw: bytes, overflow: bool = False) -> tuple[bytes, dict[str, Any], int]:
+def handle(
+    raw: bytes, overflow: bool = False, session: Session | None = None
+) -> tuple[bytes, dict[str, Any], int]:
     """One request message in, one response message out, whatever the bytes are.
 
-    Returns the response, the call record and the exit code of the call.
+    Returns the response, the call record and the exit code of the call. With a `session`
+    the response is sent there too.
     """
-    call = Call()
+    call = Call(session)
     error: ApiError | None = None
     data: Any = None
     try:
@@ -1205,7 +1296,10 @@ def handle(raw: bytes, overflow: bool = False) -> tuple[bytes, dict[str, Any], i
         exit_code = EXIT_CODE[error.status]
     else:
         exit_code = NEGATIVE_OUTCOME_EXIT_CODE if ended_badly(data) else 0
-    return json_text(body).encode("ascii"), record, exit_code
+    response = json_text(body).encode("ascii")
+    if session:
+        session.respond(call, response)
+    return response, record, exit_code
 
 
 def ended_badly(data: Any) -> bool:
@@ -1352,6 +1446,48 @@ def describe(arguments: dict[str, Any]) -> dict[str, Any]:
     return entry(api)
 
 
+def subscribe(arguments: dict[str, Any]) -> dict[str, Any]:
+    session = CURRENT.call.session
+    if session is None:
+        raise ApiError(
+            "EVENTS_NOT_ON_TRANSPORT",
+            "Events need a session, and this call has none.",
+            [
+                detail(
+                    None,
+                    "transport",
+                    "a session of `serve --stdio`",
+                    hint="Open a session with `serve --stdio` and subscribe in it.",
+                )
+            ],
+        )
+    unknown = [(at, kind) for at, kind in enumerate(arguments["types"]) if kind not in EVENTS]
+    if unknown:
+        problems = []
+        for at, kind in unknown:
+            near = suggestions(kind, list(EVENTS))
+            hint = f"Ask for `{near[0]}`." if near else "Read `events` in the manifest."
+            problems.append(
+                detail(
+                    f"/types/{at}",
+                    "params",
+                    "a type of event the manifest lists",
+                    cut_name(kind),
+                    hint,
+                    suggestions=near,
+                )
+            )
+        raise ApiError(
+            "EVENT_TYPE_NOT_FOUND",
+            f"No type of event is named `{cut_name(unknown[0][1])}`. The subscription stays "
+            "as it was.",
+            problems,
+        )
+    with session.lock:
+        session.types = set(arguments["types"])
+    return {"types": sorted(arguments["types"])}
+
+
 def get_item(arguments: dict[str, Any]) -> dict[str, Any]:
     items = ITEMS.read()
     name = arguments["name"]
@@ -1392,6 +1528,7 @@ def create_item(arguments: dict[str, Any]) -> dict[str, Any]:
             )
         items[name] = arguments["size"]
         ITEMS.write(items)
+    CURRENT.call.emit("items.item_created", name=name)
     return {"name": name, "size": arguments["size"]}
 
 
@@ -1483,7 +1620,12 @@ def read_items(
     """The items of a list and the problems found in it. A line is a name and a size."""
     items: dict[str, int] = {}
     results = []
-    for number, line in enumerate(text.splitlines(), 1):
+    lines = text.splitlines()
+    percent = 0
+    for number, line in enumerate(lines, 1):
+        before, percent = percent, 100 * (number - 1) // len(lines) // 10 * 10
+        if percent > before:
+            CURRENT.call.emit("items.build_progressed", percent=percent)
         words = line.split()
         if not words:
             continue
@@ -1711,6 +1853,74 @@ APIS = {
 }
 
 
+EVENTS = {
+    "items.build_progressed": {
+        "type": "items.build_progressed",
+        "version": "1.0.0",
+        "summary": "A build read another part of its list",
+        "description": "Sent while items.build reads the list, at most once for each 10 "
+        "percent, and never for 0 or 100: the end is the response of the call. A caller "
+        "uses it to show progress.",
+        "data": {
+            "type": "object",
+            "properties": {
+                "request_id": {"type": ["string", "integer"]},
+                "percent": {"type": "integer", "minimum": 10, "maximum": 90},
+            },
+            "required": ["request_id", "percent"],
+        },
+    },
+    "items.item_created": {
+        "type": "items.item_created",
+        "version": "1.0.0",
+        "summary": "An item was added to the store",
+        "description": "Sent once when items.create added an item in this session. A caller "
+        "that shows the items reads the new one with items.get.",
+        "data": {
+            "type": "object",
+            "properties": {
+                "request_id": {"type": ["string", "integer"]},
+                "name": ITEM_NAME,
+            },
+            "required": ["request_id", "name"],
+        },
+    },
+}
+if EVENTS_OFFERED:
+    APIS[f"{PROGRAM}.subscribe"] = api(
+        f"{PROGRAM}.subscribe",
+        "Chooses the events this session receives",
+        "Replaces the subscription of the session with `types`. An empty array ends it. "
+        "Events come as lines of their own between the responses, and only inform: the "
+        "outcome of a call is always in its response. An unknown type gives NOT_FOUND and "
+        "changes nothing. It needs a session, so it is refused on the command line.",
+        subscribe,
+        {
+            "type": "object",
+            "properties": {
+                "types": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "maxItems": 64,
+                    "uniqueItems": True,
+                    "description": "an array of at most 64 event types, each once",
+                }
+            },
+            "required": ["types"],
+            "additionalProperties": False,
+        },
+        {
+            "type": "object",
+            "properties": {"types": {"type": "array", "items": {"type": "string"}}},
+            "required": ["types"],
+            "additionalProperties": False,
+        },
+        ["EVENT_TYPE_NOT_FOUND", "EVENTS_NOT_ON_TRANSPORT"],
+        ["none"],
+        True,
+    )
+
+
 def sorted_apis() -> list[dict[str, Any]]:
     return [APIS[name] for name in sorted(APIS)]
 
@@ -1751,6 +1961,14 @@ def examples(name: str) -> list[dict[str, Any]]:
                 "params": {},
                 "result": {**head, "$defs": {}, "apis": []},
                 "vary": ["/$defs", "/apis"],
+            },
+        ],
+        f"{PROGRAM}.subscribe": [
+            {
+                "description": "The progress of the builds of this session.",
+                "params": {"types": ["items.build_progressed"]},
+                "result": {"types": ["items.build_progressed"]},
+                "vary": [],
             },
         ],
         "items.get": [
@@ -1848,7 +2066,7 @@ def top_of_manifest() -> dict[str, Any]:
         "program": PROGRAM,
         "program_version": PROGRAM_VERSION,
         "capabilities": {
-            "notifications": False,
+            "notifications": EVENTS_OFFERED,
             "batch": False,
             "cancellation": {"accepted": False, "method": None},
             "idempotency": {
@@ -1876,10 +2094,12 @@ def top_of_manifest() -> dict[str, Any]:
 
 
 def manifest() -> dict[str, Any]:
+    events = {"events": [EVENTS[kind] for kind in sorted(EVENTS)]} if EVENTS_OFFERED else {}
     return {
         **top_of_manifest(),
         "$defs": {"ApiEntry": API_ENTRY, "ApiSummary": API_SUMMARY, "Item": ITEM},
         "apis": [entry(api) for api in sorted_apis()],
+        **events,
     }
 
 
@@ -1926,17 +2146,17 @@ def read_line(reader: Any, limit: int, first: bool) -> tuple[bytes, bool] | None
 
 
 def serve_stdio() -> int:
-    reader, writer = sys.stdin.buffer, sys.stdout.buffer
+    reader = sys.stdin.buffer
+    session = Session(sys.stdout.buffer)
     first = True
-    while True:
-        line = read_line(reader, LIMITS["max_request_bytes"], first)
-        if line is None:
-            return 0
-        first = False
-        response, record, _ = handle(*line)
-        writer.write(response + b"\n")
-        writer.flush()
-        log(record)
+    try:
+        while line := read_line(reader, LIMITS["max_request_bytes"], first):
+            first = False
+            _, record, _ = handle(*line, session)
+            log(record)
+    finally:
+        session.close()
+    return 0
 
 
 def call_once(method: str, params: bytes) -> int:
