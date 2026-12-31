@@ -1,10 +1,10 @@
 # nipscernlab API standard
 
-Version 1.0.0. It takes effect when this file is merged.
+Version 1.1.0. It takes effect when this file is merged. A program that already offers an API follows it from the next time someone works on that API, and no date is fixed.
 
 This document is the laboratory API standard that principle 7 of the [guidelines](GUIDELINES.md) refers to. It applies to every program that offers an API to another program: an interface, a script, a test bench or a coding agent. It is normative. A program implements exactly what it says, and anything that breaks it fails in CI. The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
-The standard names no program. Every example uses an invented program, `example`, with two invented APIs, `items.get` and `items.create`. That program is written out in `api/example.py`, section 19. Section 20 lists the external specifications each part follows.
+The standard names no program. Every example uses an invented program, `example`, with three invented APIs, `items.get`, `items.create` and `items.build`. That program is written out in `api/example.py`, section 19. Section 20 lists the external specifications each part follows.
 
 ## 1. Principles
 
@@ -20,7 +20,7 @@ Four things have a version, and they move separately.
 
 | What | Form | Changes when |
 |---|---|---|
-| This standard | Semantic version, `1.0.0` | By pull request to this repository. |
+| This standard | Semantic version, `1.1.0` | By pull request to this repository. |
 | The protocol | `nips-cern/1`, in `meta.protocol` and in the manifest | The name is the same in every program. The number after the slash is the major version of this standard. It changes only when a message shape changes in a way that breaks a caller: a member removed, a type changed, a status added or removed, the code table changed. |
 | Each API | Semantic version | MAJOR: a parameter or output member removed or renamed, a type changed, an optional parameter made required. MINOR: an optional parameter or an output member added. PATCH: a fix that changes no schema. |
 | The manifest | `schema_version`, semantic, `1.0.0` | The same rules, applied to the shape of the manifest. |
@@ -167,6 +167,74 @@ A program checks a message in this order and answers with the first problem foun
 
 Members are serialised in the order shown, so that responses are deterministic apart from time, duration and trace identifiers. The warnings of the API come first, in the order the API produced them, and the warnings of this standard after them.
 
+A warning is about the call. What a compiler or a checker says about the content of a file is not a warning of the call and goes in `data`, section 6.2.
+
+### 6.1 Work that ends badly
+
+An API that did its work and found a problem in what it was given returns a success response. A source that does not compile is the example: the compiler ran, and its answer is that the source has errors. The error response of section 7 is for a call that could not do its work: a bad parameter, a file that does not exist, a deadline.
+
+An API whose work can end badly in this sense has the member `succeeded` in its output, a boolean that is always present. `false` means that the call ran and its outcome is negative. The name is used for nothing else, and `<program> call` ends with exit code 3 when it is `false`, section 17.
+
+### 6.2 Diagnostics
+
+An API that reports problems in the content of a file returns them in the member `diagnostics`, always present, together with `succeeded`. Its value is a log in SARIF 2.1.0, the OASIS format for the results of compilers and checkers, with one run and the members below, so that a program that reads SARIF reads it as it is.
+
+```json
+{"succeeded": false,
+ "diagnostics": {
+   "version": "2.1.0",
+   "runs": [{
+     "tool": {"driver": {"name": "example", "version": "1.1.0"}},
+     "language": "en",
+     "columnKind": "unicodeCodePoints",
+     "originalUriBaseIds": {"source_dir": {"description": {"text": "The folder sent in `source_dir`."}}},
+     "results": [{
+       "ruleId": "ITM001",
+       "level": "error",
+       "message": {"text": "The size `x` is not a whole number."},
+       "locations": [{"physicalLocation": {
+         "artifactLocation": {"uri": "parts/list.txt", "uriBaseId": "source_dir"},
+         "region": {"startLine": 2, "startColumn": 6}}}]
+     }]
+   }]
+ },
+ "files": []}
+```
+
+| Member of the run | Rule |
+|---|---|
+| `tool.driver` | `name` and `version` of the program that found the problems. It is another program when this one only passes on what a tool said. |
+| `language` | The language of every `message.text`, as a tag of RFC 5646. Always present. |
+| `columnKind` | `utf16CodeUnits` or `unicodeCodePoints`, what a column counts. Present when any result has a column. |
+| `originalUriBaseIds` | One entry for each `uriBaseId` used, with a `description` and no `uri`, because the folder is a local path the caller already knows. Present when any result has a `uriBaseId`. |
+| `results` | One entry per problem, in the order the program found them. Empty when there is none. |
+
+| Member of a result | Rule |
+|---|---|
+| `ruleId` | The stable name of the kind of problem. Present when the program has one. It never changes with the text and is never reused for another problem. A caller decides from it, never from the text. |
+| `level` | `error`, `warning` or `note`. Always present. |
+| `message.text` | The text for a person. Its wording may change in any release. |
+| `locations` | Zero or one location. It is empty when the problem belongs to no file. |
+
+- A location always names its file, in `artifactLocation`, because the line may be of a file the caller did not write. `uri` is a relative path with `/` and its `uriBaseId`, or an absolute `file:` URI, by the rules of section 11.1.
+- `region` is present when the line is known, with `startLine` counted from 1. `startColumn` is present only when the program knows the column. Without it the region is the whole line. SARIF gives an absent `startColumn` the value 1, so a program that does not know the column leaves it out and never writes 1 in its place.
+- `succeeded` is `false` when at least one result has the level `error`, and only then.
+- A program MAY limit how many results it returns. It then keeps every `error` before any other level, keeps the order among those that stay, and adds the warning `DIAGNOSTICS_OMITTED`, whose message says how many were left out.
+- A program MAY add other members that SARIF defines, such as `tool.driver.rules` with a `helpUri` for each `ruleId`. It adds none that SARIF does not define.
+
+An API that has these texts in more than one language takes an optional parameter `language`, whose schema lists the tags it accepts. Absent means the default the schema states. The parameter changes the texts of the result only: `error.message`, `hint` and every other text of this standard are in English.
+
+### 6.3 Files written
+
+An API that writes files for its caller lists them in the member `files` of its output, always present, one entry per file, in the order they were written:
+
+| Member | Rule |
+|---|---|
+| `path`, `base` | Where the file is, section 11.1. |
+| `kind` | What the file is, one of the names the result schema lists, such as `item_list`. |
+
+The list has every file that is there when the call returns and that the caller may use. A temporary file is not in it. The `description` of the API says what is left in the folder after an error response and after `"succeeded": false`.
+
 ## 7. The error response
 
 ```json
@@ -247,7 +315,7 @@ The reasons this standard defines are common to every program:
 | `CANCELLED` | `CALL_CANCELLED`. |
 | `ABORTED` | `IDEMPOTENCY_KEY_IN_FLIGHT`. |
 
-The common warnings are `TRACEPARENT_IGNORED` and `TRACESTATE_IGNORED`, section 14.
+The common warnings are `TRACEPARENT_IGNORED` and `TRACESTATE_IGNORED`, section 14, and `DIAGNOSTICS_OMITTED`, section 6.2.
 
 Every program keeps an error catalogue, `docs/ERRORS.md`, with every status, reason and warning it can return, the common ones included. An API declares in the manifest every `{status, reason}` pair its own code may return. A pair that is returned without being declared is a defect.
 
@@ -260,7 +328,7 @@ Every detail object has these members, always present, in this order.
 | `field` | Where the problem is, as a JSON Pointer, RFC 6901, relative to `location`: `/name`, `/filter/start`, `/items/3`, `/_meta/client`. `null` when the problem is not about one member. |
 | `location` | `transport` (what the transport carries outside the message, such as an HTTP header), `message` (the raw bytes), `envelope` (the request members), `params`, `result` (the output of the API) or `execution` (running the call). |
 | `expected` | A short description of what was expected: `"string"`, `"an integer from 1 to 100"`, `"at most 1048576 bytes"`. |
-| `received` | The value received, when its JSON text has at most 256 bytes. Otherwise `null`. `null` also when nothing was received. A credential is never echoed. |
+| `received` | The value received, when its JSON text has at most 256 bytes. Otherwise `null`. `null` also when nothing was received. A path the caller sent is a value like any other and is echoed. A credential is never echoed. |
 | `received_type` | `string`, `number`, `boolean`, `null`, `object`, `array`, `absent` when nothing was received, or `bytes` when it was not JSON. |
 | `hint` | What to do, in one sentence in the imperative, with a working example where one helps. |
 | `docs` | The anchor of the status in the error catalogue, as `docs/ERRORS.md#invalid_argument`. |
@@ -274,7 +342,7 @@ When a method name is not registered, the `METHOD_NOT_FOUND` detail carries `sug
 ### 7.4 What an error never does
 
 - An error response is never larger than `default_max_output_bytes`, whatever its API declares. Texts are cut at a fixed size with the suffix `...(cut)`.
-- An error never carries a stack trace, a local path, a user name or a credential.
+- An error never carries a stack trace or a credential. It carries a local path or a user name only inside a value the caller sent in this request.
 - The response carries `id: null`, and `meta.request_id` is `null`, when the problem was found before the `id` was validated, steps 1 to 8 of 5.2.
 
 ## 8. `meta`
@@ -317,7 +385,7 @@ Every program provides three APIs in its own namespace, so that a caller can dis
 | `<program>.describe` | `{"api": "<name>"}` | The entry of that API, exactly as the manifest holds it. An unknown name gives `NOT_FOUND`, reason `API_NOT_FOUND`, with `suggestions` by the rule of 7.3. |
 | `<program>.manifest` | none | The whole manifest of section 10. |
 
-The name of a parameter and of a member of an output is in English, lowercase, with words joined by `_`, and matches `^[a-z][a-z0-9_]*$`. No parameter can therefore be named `_meta`.
+The name of a parameter and of a member of an output is in English, lowercase, with words joined by `_`, and matches `^[a-z][a-z0-9_]*$`. No parameter can therefore be named `_meta`. The members inside `diagnostics` keep the names SARIF gives them.
 
 ## 10. The manifest
 
@@ -342,7 +410,7 @@ Each API entry has, in this order:
 |---|---|
 | `name`, `version` | Sections 9 and 2. |
 | `summary` | One line, no full stop, what the API does. |
-| `description` | Prose: what it is for, what it guarantees, what it does not do. Written as for a new member of the team, because agents read it to decide whether and how to call. |
+| `description` | Prose: what it is for, what it guarantees, what it does not do, and, when it writes files, what is left after an error, section 6.3. Written as for a new member of the team, because agents read it to decide whether and how to call. |
 | `params`, `result` | JSON Schema 2020-12, generated from the types in the code. A parameter schema rejects unknown fields. |
 | `errors` | The `{status, reason}` pairs the API's own code may return. |
 | `side_effects` | `["none"]`, or one or more of `reads_filesystem`, `writes_filesystem`, `spawns_process`, `network`. |
@@ -385,6 +453,15 @@ An API that returns a collection in pages uses these names:
 | `page_token` | parameter, optional | The `next_page_token` of the previous page. Absent asks for the first page. A token the program did not issue for the same other parameters gives `INVALID_PAGE_TOKEN`. |
 | `next_page_token` | output | An opaque string, or `null` when there is no further page. `null` is the only sign of the end. |
 
+### 11.1 Paths
+
+A relative path never starts from the working directory of the program. In a session that directory belongs to whoever opened it, and the caller may not know it.
+
+- **In a request.** An API that accepts a relative path takes the folder it starts from as another parameter, required and absolute, such as `source_dir`. The description of each path parameter names its folder. A program MAY require absolute paths and have no such parameter.
+- **In a result.** A path is written as `path` and `base`. `path` is relative, with `/` as separator on every system, and `base` is the name of the parameter that held the folder, such as `output_dir`. A file outside every folder of the request that comes with the program, such as a header of its own, has `base` `PROGRAM` and a `path` relative to where the program is installed. A file in none of these places has no path in the result: a diagnostic about it has an empty `locations`, and its text gives the name of the file. In a diagnostic, `uriBaseId` is the base and `uri` is the path, percent-encoded as RFC 3986 asks.
+- **Absolute paths.** A result has an absolute path only when the caller sent that file as an absolute path. `path` is then what the caller sent, and `base` is `null`. In a diagnostic, `uri` is the `file:` URI of that path, and there is no `uriBaseId`.
+- **In an error.** Section 7.4: only a path the caller sent.
+
 ## 12. Cancellation
 
 Cancellation is optional. A program that offers it declares `"cancellation": {"accepted": true, "method": "<program>.cancel"}`, and a program that does not declares `{"accepted": false, "method": null}`.
@@ -407,7 +484,7 @@ An idempotency key lets a caller repeat a call that changes something, after a f
 - The same key with the same request, after the execution ended, returns the stored outcome and executes nothing. `data` and the warnings of the API, or `code`, `message`, `status`, `reason` and `details`, are the stored ones. `meta` and the warnings of section 14 belong to the new response, and `meta` carries `replayed: true`.
 - The same key with the same request, while the execution is still running, gives `ABORTED`, reason `IDEMPOTENCY_KEY_IN_FLIGHT`. The caller sends the same request again later.
 - The same key with a different request gives `INVALID_ARGUMENT`, reason `IDEMPOTENCY_KEY_REUSED`. Nothing is executed, and the stored outcome is not returned.
-- A request refused before step 17 of 5.2 records nothing. The caller corrects it and MAY use the same key again.
+- A request refused before step 17 of 5.2 records nothing. The caller corrects it and MAY use the same key again. A request refused at step 18 with `QUEUE_FULL` or `TOO_MANY_ABANDONED_WORKERS` never started and records nothing either, so a retry with the same key can succeed.
 - An execution that ends in an error is recorded like one that succeeds, so the same key always gives the same answer. A caller that wants a new attempt after an error sends a new key.
 - The key follows the execution, not the response. When a call received `TIMEOUT` and its execution went on, the outcome of that execution is what the key returns later.
 - When the program stopped before it recorded the outcome, the key gives `UNKNOWN`, reason `IDEMPOTENCY_OUTCOME_UNKNOWN`: the effect may or may not have happened. The caller checks the state before it tries again with a new key.
@@ -447,11 +524,11 @@ A trace ties together the calls that one action causes across programs. The iden
 
 ## 17. The command line
 
-Every program has a command line with these commands.
+Every program has a command line with these commands. This section applies to them only. The other commands a program has keep their arguments, their output and their exit codes.
 
 | Command | What it does |
 |---|---|
-| `<program> call <method> [params-json]` | Runs one call and prints the whole response envelope on standard output. `-` in place of the parameters reads them from standard input. |
+| `<program> call <method> [params-json]` | Runs one call and prints the whole response envelope on standard output. `-` in place of the parameters reads them from standard input. A script or an agent SHOULD use `-`, because each shell has its own rules for the quotes of a JSON argument. |
 | `<program> serve --stdio` | A session over the `stdio` transport of 4.1. |
 | `<program> manifest` | The whole manifest, exactly as the repository holds it. |
 
@@ -462,15 +539,16 @@ Exit codes:
 | 0 | Success. For `serve`, the end of input was reached, whatever the outcome of each call. |
 | 1 | The program could not complete outside any call. |
 | 2 | Usage error. A message on standard error says what was expected. |
+| 3 | For `call`, the call ran and its outcome is negative: `succeeded` is `false`, section 6.1. |
 | 10 to 25 | The call ended with an error, one code per status, from the table in 7.1. |
 
-Machine-readable output goes to standard output. Messages for a person go to standard error.
+Codes 4 to 9 are not used. Machine-readable output goes to standard output. Messages for a person go to standard error.
 
 ## 18. What every program keeps
 
 | File | Content |
 |---|---|
-| `docs/CONTRACT.md` | What the program adds to this standard: its transports, how the name of its pipe or its URL is found, the values of its limits, and its own reasons and warnings. It states the version of the standard it follows and repeats none of it. |
+| `docs/CONTRACT.md` | What the program adds to this standard: its transports, how the name of its pipe or its URL is found, the values of its limits, its own reasons and warnings, and the `ruleId` of its diagnostics. It states the version of the standard it follows and repeats none of it. |
 | `docs/ERRORS.md` | The error catalogue of 7.2. |
 | The manifest file | Generated, section 10. |
 | `docs/ADDING_AN_API.md` | The steps to add an API in that program. |
@@ -491,6 +569,9 @@ A program conforms to a version of this standard when its CI runs the conformanc
 | The manifest has the members of section 10, in order, with the names of section 9, each once | The runner, on the manifest |
 | Parameter schemas are object schemas that reject unknown fields | The runner, on the manifest |
 | `list_apis` and `describe` return what the manifest holds | The runner, on the manifest |
+| `succeeded`, `diagnostics` and `files` have the form of section 6 in the result schemas and in the examples | The runner, on the manifest |
+| `succeeded`, `diagnostics`, `files` and the paths follow sections 6 and 11.1 in real calls, and `call` ends with 3 | Program tests |
+| A call refused at step 18 records nothing under its key | Program tests |
 | Limits are enforced at the limit and one past it | Program tests |
 | Deadlines and abandoned calls follow section 11 | Program tests |
 | `pipe` and `http`, when offered, return the same messages as `stdio` | Program tests |
@@ -502,9 +583,9 @@ A program conforms to a version of this standard when its CI runs the conformanc
 
 The conformance cases are data. They live in `api/cases.json` of this repository, beside a reference runner, `api/run_cases.py`, that needs only the Python standard library. A program copies the file to `tests/conformance/cases.json` and runs it in CI, with the reference runner or from its own test suite. The file states the version of the standard, and updating the copy is a pull request in the program's repository.
 
-The third file there, `api/example.py`, is the invented program of the examples, written out in one file with only the Python standard library. The CI of this repository runs the cases against it, so that the standard, the cases and the runner are checked against each other. It is also the shortest place to see every rule at work.
+The third file there, `api/example.py`, is the invented program of the examples, written out in one file with only the Python standard library. The CI of this repository runs the cases against it, so that the standard, the cases and the runner are checked against each other. It is also the shortest place to see every rule at work. A fourth file, `api/test_example.py`, holds the tests that no case can hold, because they need an API of the program itself.
 
-The file is `{"standard": "1.0.0", "cases": [...]}`, and a case is an object:
+The file is `{"standard": "1.1.0", "cases": [...]}`, and a case is an object:
 
 ```json
 {
@@ -529,7 +610,7 @@ The file is `{"standard": "1.0.0", "cases": [...]}`, and a case is an object:
 | `send` | The lines of one session, in order. A line is `{"text": "..."}`, sent as UTF-8, or `{"base64": "..."}`, sent as raw bytes. In a text, `{program}` is replaced with the name of the program, and `{uuid1}` to `{uuid9}` with nine UUIDs the runner creates at random each time it runs the case, so that a case with an idempotency key can be run again. Each line is followed by `\n`, except the last one when the case carries `"final_newline": false`. A line that carries `"new_session": true` is sent in a new session, started after the one before it has ended, so that a case can check what survives a restart. |
 | `expect` | One entry per line sent, in the same order. `equal` maps JSON Pointers into the response to the exact value expected there, with the same replacements as in `send`. Values are compared as JSON values, and an integer is never equal to a boolean. `absent` lists pointers that must not exist. |
 
-A runner first calls `<program>.manifest` and checks the answer against sections 9 and 10: the members and their order, the capabilities, the table of 7.1 in `errors`, and in every API entry the name, the version, the parameter schema, the declared errors and the examples. It then checks that `list_apis` and `describe` return what the manifest holds. When the manifest fails, no case is run.
+A runner first calls `<program>.manifest` and checks the answer against sections 9 and 10: the members and their order, the capabilities, the table of 7.1 in `errors`, and in every API entry the name, the version, the parameter schema, the declared errors, the examples, and the members `succeeded`, `diagnostics` and `files` when the API has them. It then checks that `list_apis` and `describe` return what the manifest holds. When the manifest fails, no case is run.
 
 The runner then runs each case in a new session of `<program> serve --stdio`: it starts the program, writes the lines, closes the input and reads the output to the end. Besides what the case expects, it checks in every case that:
 
@@ -554,10 +635,16 @@ This section is not normative. It records where each part comes from, as read in
 | Schemas | [JSON Schema 2020-12](https://json-schema.org/specification). |
 | The manifest | The role of `server/discover` and `tools/list` in MCP, and of an [OpenRPC](https://spec.open-rpc.org/) document. The format is the laboratory's own. `side_effects` and `idempotent` say what the MCP tool annotations `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` say. |
 | Versions and stability | [Semantic Versioning 2.0.0](https://semver.org/). The protocol name carries the major version only, as Google's AIP-185 does for API names. The deprecation period follows AIP-181. |
+| Work that ends badly | The status code in the result of a compilation in the [Build Server Protocol](https://build-server-protocol.github.io/docs/specification), and MCP, which separates a malformed request from a tool that ran and failed. |
+| Diagnostics | [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html). GCC, Clang and Verilator write it too. SARIF itself lets a base folder come without its `uri`, to hide a user name. |
 | Pages | Google's [AIP-158](https://google.aip.dev/158): `page_size`, `page_token` and `next_page_token`. |
 | Idempotency keys | Google's [AIP-155](https://google.aip.dev/155) and the IETF draft "The Idempotency-Key HTTP Header Field", revision 09 of November 2026: a UUID as key, a fingerprint of the request, and separate errors for a key reused and a call still running. |
 | Trace context | The W3C [Trace Context](https://www.w3.org/TR/trace-context/) recommendation, which requires an invalid `traceparent` to be ignored. Only version `00` is read. |
 | Credentials | MCP, which takes credentials from the environment on stdio, and [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) for the bearer token on HTTP. |
 | The command line | The [Command Line Interface Guidelines](https://clig.dev/): exit codes, standard output for data, standard error for messages. |
+
+The standard has a protocol of its own, close to MCP, for two reasons. MCP changes at its own pace: its revision 2026-07-28 removed the initial handshake, for example. And the manifest already gives the name, the description and the parameter schema of every API, which is what an MCP client asks for. One adapter that reads the manifest can therefore offer any program over MCP, and a change in MCP touches that adapter and not every program.
+
+Not every SARIF file in circulation is valid. In a test of December 2026, Verilator 5.048 wrote one with a comma missing. A program that passes on the output of a tool reads it and writes its own log, and never copies the text.
 
 A program that also serves MCP keeps this standard's codes out of MCP protocol errors, because MCP reserves -32020 to -32099 for itself and treats -32000 to -32019 as legacy. An API error becomes an MCP tool result with `isError: true` that carries `status`, `reason` and `details`.

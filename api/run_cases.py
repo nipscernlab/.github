@@ -118,6 +118,8 @@ API = [
     "max_output_bytes",
     "examples",
 ]
+LEVELS = ("error", "warning", "note")
+COLUMN_KINDS = ("utf16CodeUnits", "unicodeCodePoints")
 SIDE_EFFECTS = ("reads_filesystem", "writes_filesystem", "spawns_process", "network")
 
 REASON = re.compile(r"[A-Z][A-Z0-9_]+[A-Z0-9]")
@@ -541,6 +543,10 @@ def check_api(api: dict[str, Any], manifest: dict[str, Any], catalogue: dict[str
     need(isinstance(api["since"], str) and api["since"], "`since` must be a version")
     for limit in ("timeout_ms", "max_output_bytes"):
         need(is_int(api[limit]) and api[limit] > 0, f"`{limit}` must be an integer above 0")
+    result = api["result"]
+    if "$ref" in result:
+        result = resolve(manifest, result["$ref"].removeprefix("#"))
+    check_outcome_schema(result)
     examples = api["examples"]
     need(isinstance(examples, list) and examples, "an API needs at least one example")
     for example in examples:
@@ -561,6 +567,128 @@ def check_api(api: dict[str, Any], manifest: dict[str, Any], catalogue: dict[str
                 and list(example["error"]) == ["status", "reason"],
                 "the `error` of an example must have `status` and `reason`",
             )
+        else:
+            check_outcome(example["result"], list(params.get("properties", {})))
+
+
+def check_outcome_schema(schema: Any) -> None:
+    """Section 6: `succeeded`, `diagnostics` and `files` have one meaning and are required."""
+    if not isinstance(schema, dict):
+        return
+    members = schema.get("properties", {})
+    kinds = {"succeeded": "boolean", "diagnostics": "object", "files": "array"}
+    for name, kind in kinds.items():
+        if name in members:
+            need(name in schema.get("required", []), f"`{name}` must be required in the result")
+            rule = members[name]
+            need(
+                isinstance(rule, dict) and ("$ref" in rule or rule.get("type") == kind),
+                f"`{name}` must be of type {kind} in the result schema",
+            )
+    need(
+        "diagnostics" not in members or "succeeded" in members,
+        "an API with `diagnostics` must have `succeeded` too",
+    )
+
+
+def check_outcome(data: Any, params: list[str]) -> None:
+    """Sections 6 and 11.1: the form of the outcome, the diagnostics and the files."""
+    if not isinstance(data, dict):
+        return
+    if "succeeded" in data:
+        need(isinstance(data["succeeded"], bool), "`succeeded` must be a boolean")
+    if "diagnostics" in data:
+        levels = check_diagnostics(data["diagnostics"], params)
+        need(
+            data.get("succeeded") is ("error" not in levels),
+            "`succeeded` must be false when a diagnostic is an error, and only then",
+        )
+    for one in data.get("files", []):
+        need(
+            isinstance(one, dict) and list(one) == ["path", "base", "kind"],
+            "an entry of `files` must have `path`, `base` and `kind`",
+        )
+        need(isinstance(one["kind"], str) and one["kind"] != "", "`kind` must name what it is")
+        need(isinstance(one["path"], str) and one["path"] != "", "`path` must be a path")
+        if one["base"] is not None:
+            check_relative(one["path"], one["base"], params)
+
+
+def check_relative(path: Any, base: Any, params: list[str]) -> None:
+    need(
+        base == "PROGRAM" or base in params,
+        f"the base `{base}` must be a parameter of the API or `PROGRAM`",
+    )
+    need(
+        isinstance(path, str)
+        and "\\" not in path
+        and re.match(r"/|[A-Za-z][A-Za-z0-9+.-]*:", path) is None,
+        f"`{path}` must be a relative path with `/`, because it has a base",
+    )
+
+
+def check_diagnostics(log: Any, params: list[str]) -> list[str]:
+    """Section 6.2: a SARIF log with one run. Returns the levels of its results."""
+    need(
+        isinstance(log, dict) and log.get("version") == "2.1.0",
+        "`diagnostics` must be a SARIF 2.1.0 log",
+    )
+    runs = log.get("runs")
+    need(
+        isinstance(runs, list) and len(runs) == 1 and isinstance(runs[0], dict),
+        "`diagnostics` must have exactly one run",
+    )
+    run = runs[0]
+    for name in ("name", "version"):
+        need(
+            isinstance(resolve(run, f"/tool/driver/{name}"), str),
+            f"the run must have `tool.driver.{name}`",
+        )
+    need(isinstance(run.get("language"), str), "the run must have `language`")
+    results = run.get("results")
+    need(isinstance(results, list), "the run must have `results`, even when empty")
+    bases = run.get("originalUriBaseIds", {})
+    levels = []
+    for one in results:
+        need(isinstance(one, dict), "a diagnostic must be an object")
+        need(one.get("level") in LEVELS, f"`level` must be one of {LEVELS}")
+        levels.append(one["level"])
+        need(isinstance(resolve(one, "/message/text"), str), "a diagnostic needs `message.text`")
+        places = one.get("locations")
+        need(
+            isinstance(places, list) and len(places) <= 1,
+            "`locations` must be an array with at most one location",
+        )
+        for place in places:
+            check_place(place, run, bases, params)
+    return levels
+
+
+def check_place(place: Any, run: dict[str, Any], bases: Any, params: list[str]) -> None:
+    """The file a diagnostic names, and its line and column when they are known."""
+    uri = resolve(place, "/physicalLocation/artifactLocation/uri")
+    need(isinstance(uri, str), "a location must name its file in `artifactLocation.uri`")
+    base = resolve(place, "/physicalLocation/artifactLocation/uriBaseId")
+    if base is MISSING:
+        need(uri.startswith("file:"), "a `uri` with no `uriBaseId` must be a `file:` URI")
+    else:
+        check_relative(uri, base, params)
+        need(
+            isinstance(bases, dict)
+            and isinstance(bases.get(base), dict)
+            and "description" in bases[base]
+            and "uri" not in bases[base],
+            f"`originalUriBaseIds` must describe `{base}`, with no `uri`",
+        )
+    region = resolve(place, "/physicalLocation/region")
+    if region is MISSING:
+        return
+    line = resolve(region, "/startLine")
+    need(is_int(line) and line >= 1, "`startLine` must be an integer from 1 up")
+    column = resolve(region, "/startColumn")
+    if column is not MISSING:
+        need(is_int(column) and column >= 1, "`startColumn` must be an integer from 1 up")
+        need(run.get("columnKind") in COLUMN_KINDS, "a run with columns must have `columnKind`")
 
 
 def check_discovery(program: Program, manifest: dict[str, Any]) -> None:

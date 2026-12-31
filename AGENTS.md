@@ -16,6 +16,7 @@ There is no single command yet. These run locally what the CI in [`ci.yml`](.git
 npx --yes markdownlint-cli2 "**/*.md"
 ruff check --config templates/code-style/ruff.toml api
 ruff format --check --config templates/code-style/ruff.toml api
+python api/test_example.py
 python api/run_cases.py --program example -- python api/example.py serve --stdio
 EXAMPLE_IDEMPOTENCY=off python api/run_cases.py --program example -- python api/example.py serve --stdio
 ```
