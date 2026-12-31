@@ -46,6 +46,8 @@ Work to be done is tracked in issues, not in files: a defect, a planned change, 
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), checked in CI. The version number and the changelog are derived from them, so a wrong type produces a wrong release.
 
+That check leaves out the pull requests that Dependabot opens. Dependabot writes those messages itself, with links longer than the line limit of the check. Their commit type is set in `dependabot.yml`, with `prefix` under `commit-message`.
+
 A commit names only the people who made it. It carries no co-author line or other mention of an AI tool, whatever the share of the work the tool did: the person who commits answers for the change, as for any other tool. The same holds for pull request descriptions. Each repository keeps a shared `.claude/settings.json` that turns this attribution off in Claude Code, and other agents are configured to the same effect.
 
 Organization owners work on a branch of the repository, named `<login>/<topic>`, and reach `main` through a pull request. Everyone else, students of the laboratory included, works on a branch of a personal fork and opens the pull request from it. A workflow run by a pull request from a fork gets no repository secrets and a read-only `GITHUB_TOKEN`, so a check that needs a secret does not run on it.
