@@ -54,6 +54,9 @@ jobs:
           pipx run "ruff==${RUFF}" check --config templates/code-style/ruff.toml api
           pipx run "ruff==${RUFF}" format --check --config templates/code-style/ruff.toml api
 
+      - name: Run the tests of the example program
+        run: python3 api/test_example.py
+
       - name: Run the conformance cases against the example program
         run: python3 api/run_cases.py --program example -- python3 api/example.py serve --stdio
 

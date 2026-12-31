@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A minimal program that follows the nipscernlab API standard, version 1.0.0.
+"""A minimal program that follows the nipscernlab API standard, version 1.1.0.
 
 It is the invented program `example` that the standard uses in its examples. It exists
 for two reasons. The conformance cases in `cases.json` are run against it, so the cases,
@@ -28,6 +28,7 @@ The store assumes one process at a time. Needs Python 3.11 or later and nothing 
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -41,9 +42,10 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 PROGRAM = "example"
-PROGRAM_VERSION = "1.0.0"
+PROGRAM_VERSION = "1.1.0"
 PROTOCOL = "nips-cern/1"
 SCHEMA_VERSION = "1.0.0"
 ERROR_DOCS = "docs/ERRORS.md"
@@ -61,6 +63,8 @@ MAX_DETAILS = 16
 MAX_RECEIVED_BYTES = 256
 MAX_NAME_BYTES = 128
 MAX_TEXT_CHARS = 1024
+MAX_DIAGNOSTICS = 100
+NEGATIVE_OUTCOME_EXIT_CODE = 3
 RETENTION_S = 86400
 IDEMPOTENCY = os.environ.get("EXAMPLE_IDEMPOTENCY", "on") != "off"
 LOG_FORMAT = os.environ.get("EXAMPLE_LOG_FORMAT", "text")
@@ -125,7 +129,9 @@ REASONS = {
     "METHOD_NOT_FOUND": "NOT_FOUND",
     "API_NOT_FOUND": "NOT_FOUND",
     "ITEM_NOT_FOUND": "NOT_FOUND",
+    "PATH_NOT_FOUND": "NOT_FOUND",
     "ITEM_ALREADY_EXISTS": "ALREADY_EXISTS",
+    "PATH_NOT_USABLE": "FAILED_PRECONDITION",
     "BATCH_NOT_SUPPORTED": "UNIMPLEMENTED",
     "IDEMPOTENCY_NOT_SUPPORTED": "UNIMPLEMENTED",
     "REQUEST_TOO_LARGE": "RESOURCE_EXHAUSTED",
@@ -142,6 +148,7 @@ WARNINGS = {
     "so the call started a new trace.",
     "TRACESTATE_IGNORED": "`_meta.tracestate` was not a string of at most 512 bytes "
     "beside a valid `traceparent`, so it was not kept.",
+    "DIAGNOSTICS_OMITTED": "Some diagnostics were left out of the result.",
 }
 
 ABSENT: Any = object()
@@ -822,6 +829,7 @@ def check_value(value: Any, rule: dict[str, Any], where: str) -> tuple[str, dict
         size = len(value)
         wrong = size < rule.get("minLength", 0) or size > rule.get("maxLength", size)
         wrong = wrong or ("pattern" in rule and not matches(rule["pattern"], value))
+        wrong = wrong or ("enum" in rule and value not in rule["enum"])
     else:
         wrong = value < rule.get("minimum", value) or value > rule.get("maximum", value)
     if wrong:
@@ -1044,7 +1052,8 @@ def execute(api: dict[str, Any], arguments: dict[str, Any], key: str | None) -> 
 
     def work() -> None:
         try:
-            data = api["handler"](arguments)
+            produced = api["handler"](arguments)
+            data, warnings = produced if isinstance(produced, tuple) else (produced, [])
             size = len(json_text(data))
             if size > api["max_output_bytes"]:
                 raise ApiError(
@@ -1063,7 +1072,7 @@ def execute(api: dict[str, Any], arguments: dict[str, Any], key: str | None) -> 
                         )
                     ],
                 )
-            outcome: dict[str, Any] = {"data": data, "warnings": []}
+            outcome: dict[str, Any] = {"data": data, "warnings": warnings}
         except ApiError as error:
             outcome = {"error": error.stored()}
         except Exception as failure:  # an unhandled failure is an answer too, principle 1
@@ -1192,7 +1201,16 @@ def handle(raw: bytes, overflow: bool = False) -> tuple[bytes, dict[str, Any], i
         "replayed": call.replayed,
         "message": "call refused" if error else "call served",
     }
-    return json_text(body).encode("ascii"), record, EXIT_CODE[error.status] if error else 0
+    if error:
+        exit_code = EXIT_CODE[error.status]
+    else:
+        exit_code = NEGATIVE_OUTCOME_EXIT_CODE if ended_badly(data) else 0
+    return json_text(body).encode("ascii"), record, exit_code
+
+
+def ended_badly(data: Any) -> bool:
+    """Section 6.1: the call ran and its outcome is negative."""
+    return isinstance(data, dict) and data.get("succeeded") is False
 
 
 # --------------------------------------------------------------------------------------
@@ -1212,6 +1230,65 @@ ITEM = {
     "type": "object",
     "properties": {"name": ITEM_NAME, "size": {"type": "integer", "minimum": 0}},
     "required": ["name", "size"],
+    "additionalProperties": False,
+}
+ABSOLUTE_PATH = "^(/|[A-Za-z]:[/\\\\]|\\\\\\\\)[^\\u0000]*$"
+BUILD_PARAMS = {
+    "type": "object",
+    "properties": {
+        "source_dir": {
+            "type": "string",
+            "maxLength": 4096,
+            "pattern": ABSOLUTE_PATH,
+            "description": "the absolute path of the folder a relative `file` starts from",
+        },
+        "file": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "pattern": "^[^\\u0000]*$",
+            "description": "the path of the list to read, absolute or relative to `source_dir`",
+        },
+        "output_dir": {
+            "type": "string",
+            "maxLength": 4096,
+            "pattern": ABSOLUTE_PATH,
+            "description": "the absolute path of a folder that exists, for the file written",
+        },
+        "language": {
+            "type": "string",
+            "enum": ["en", "pt-BR"],
+            "default": "en",
+            "description": "the language of the diagnostics, `en` or `pt-BR`",
+        },
+    },
+    "required": ["source_dir", "file", "output_dir"],
+    "additionalProperties": False,
+}
+BUILD_RESULT = {
+    "type": "object",
+    "properties": {
+        "succeeded": {"type": "boolean"},
+        "diagnostics": {
+            "type": "object",
+            "description": "A SARIF 2.1.0 log with one run, section 6.2 of the standard.",
+            "required": ["version", "runs"],
+        },
+        "files": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "base": {"type": ["string", "null"]},
+                    "kind": {"enum": ["item_list"]},
+                },
+                "required": ["path", "base", "kind"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["succeeded", "diagnostics", "files"],
     "additionalProperties": False,
 }
 API_SUMMARY = {
@@ -1316,6 +1393,176 @@ def create_item(arguments: dict[str, Any]) -> dict[str, Any]:
         items[name] = arguments["size"]
         ITEMS.write(items)
     return {"name": name, "size": arguments["size"]}
+
+
+# --------------------------------------------------------------------------------------
+# items.build: work that can end badly, diagnostics, files and paths, sections 6 and 11.1
+# --------------------------------------------------------------------------------------
+
+# The text of each `ruleId`, in each language the API offers.
+RULES = {
+    "ITM001": {
+        "en": "The line is not a name and a size.",
+        "pt-BR": "A linha n\u00e3o \u00e9 um nome e um tamanho.",
+    },
+    "ITM002": {
+        "en": "The size `{0}` is not a whole number.",
+        "pt-BR": "O tamanho `{0}` n\u00e3o \u00e9 um n\u00famero inteiro.",
+    },
+    "ITM003": {
+        "en": "The item `{0}` has size 0.",
+        "pt-BR": "O item `{0}` tem tamanho 0.",
+    },
+    "ITM004": {
+        "en": "The file has no item.",
+        "pt-BR": "O arquivo n\u00e3o tem nenhum item.",
+    },
+}
+
+
+def sarif_result(
+    rule: str,
+    level: str,
+    language: str,
+    where: dict[str, Any],
+    line: int | None = None,
+    column: int | None = None,
+    about: str = "",
+) -> dict[str, Any]:
+    """One problem of section 6.2. The line and the column are left out when not known."""
+    physical: dict[str, Any] = {"artifactLocation": where}
+    if line is not None:
+        physical["region"] = {"startLine": line}
+        if column is not None:
+            physical["region"]["startColumn"] = column
+    return {
+        "ruleId": rule,
+        "level": level,
+        "message": {"text": cut(RULES[rule][language].format(about))},
+        "locations": [{"physicalLocation": physical}],
+    }
+
+
+def sarif_log(results: list[dict[str, Any]], language: str) -> dict[str, Any]:
+    """Section 6.2: a SARIF 2.1.0 log with one run."""
+    run: dict[str, Any] = {
+        "tool": {"driver": {"name": PROGRAM, "version": PROGRAM_VERSION}},
+        "language": language,
+    }
+    places = [one["locations"][0]["physicalLocation"] for one in results]
+    if any("startColumn" in place.get("region", {}) for place in places):
+        run["columnKind"] = "unicodeCodePoints"
+    if any("uriBaseId" in place["artifactLocation"] for place in places):
+        run["originalUriBaseIds"] = {
+            "source_dir": {"description": {"text": "The folder sent in `source_dir`."}}
+        }
+    run["results"] = results
+    return {"version": "2.1.0", "runs": [run]}
+
+
+def bounded(results: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Section 6.2: at most MAX_DIAGNOSTICS results, errors first to stay, order kept."""
+    if len(results) <= MAX_DIAGNOSTICS:
+        return results, []
+    by_level = sorted(range(len(results)), key=lambda at: results[at]["level"] != "error")
+    kept = [results[at] for at in sorted(by_level[:MAX_DIAGNOSTICS])]
+    omitted = len(results) - MAX_DIAGNOSTICS
+    message = f"{omitted} diagnostics were left out: a result holds at most {MAX_DIAGNOSTICS}."
+    return kept, [{"reason": "DIAGNOSTICS_OMITTED", "message": message}]
+
+
+def path_error(reason: str, name: str, sent: str, message: str, expected: str) -> ApiError:
+    """An error about a path. It carries the path the caller sent and no other."""
+    hint = f"Send in `{name}` {expected}."
+    return ApiError(reason, message, [detail(f"/{name}", "params", expected, sent, hint)])
+
+
+def read_items(
+    text: str, where: dict[str, Any], language: str
+) -> tuple[dict[str, int], list[dict[str, Any]]]:
+    """The items of a list and the problems found in it. A line is a name and a size."""
+    items: dict[str, int] = {}
+    results = []
+    for number, line in enumerate(text.splitlines(), 1):
+        words = line.split()
+        if not words:
+            continue
+        if len(words) != 2:
+            results.append(sarif_result("ITM001", "error", language, where, number))
+            continue
+        name, size = words
+        if not (size.isascii() and size.isdigit()) or len(size) > 15:
+            column = line.rindex(size) + 1
+            results.append(
+                sarif_result("ITM002", "error", language, where, number, column, cut_name(size))
+            )
+            continue
+        items[name] = int(size)
+        if items[name] == 0:
+            results.append(
+                sarif_result("ITM003", "warning", language, where, number, about=cut_name(name))
+            )
+    if not items and not results:
+        results.append(sarif_result("ITM004", "error", language, where))
+    return items, results
+
+
+def build_items(arguments: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    sent = arguments["file"]
+    language = arguments.get("language", "en")
+    output_dir = Path(arguments["output_dir"])
+    absolute = Path(sent).is_absolute()
+    source = Path(sent) if absolute else Path(arguments["source_dir"]) / sent
+    try:
+        text = source.read_text(encoding="utf-8", errors="replace")
+    except (FileNotFoundError, NotADirectoryError, ValueError):
+        raise path_error(
+            "PATH_NOT_FOUND",
+            "file",
+            sent,
+            "The file named in `file` does not exist.",
+            "a file that exists, absolute or relative to `source_dir`",
+        ) from None
+    except OSError:
+        raise path_error(
+            "PATH_NOT_USABLE",
+            "file",
+            sent,
+            "The file named in `file` cannot be read.",
+            "a file the program can read",
+        ) from None
+    where = (
+        {"uri": source.as_uri()}
+        if absolute
+        else {"uri": quote(sent.replace(os.sep, "/")), "uriBaseId": "source_dir"}
+    )
+    items, found = read_items(text, where, language)
+    succeeded = all(one["level"] != "error" for one in found)
+    files = []
+    if succeeded:
+        target = output_dir / f"{source.stem}.json"
+        draft = target.with_suffix(".writing")
+        try:
+            draft.write_text(json_text(items), encoding="utf-8")
+            os.replace(draft, target)
+        except (OSError, ValueError):
+            with contextlib.suppress(OSError, ValueError):
+                draft.unlink(missing_ok=True)
+            raise path_error(
+                "PATH_NOT_USABLE",
+                "output_dir",
+                arguments["output_dir"],
+                "The result could not be written in the folder named in `output_dir`.",
+                "a folder that exists and the program can write in",
+            ) from None
+        files.append({"path": target.name, "base": "output_dir", "kind": "item_list"})
+    results, warnings = bounded(found)
+    data = {
+        "succeeded": succeeded,
+        "diagnostics": sarif_log(results, language),
+        "files": files,
+    }
+    return data, warnings
 
 
 def api(
@@ -1445,6 +1692,21 @@ APIS = {
             ["reads_filesystem", "writes_filesystem"],
             False,
         ),
+        api(
+            "items.build",
+            "Builds the JSON file of a list of items",
+            "Reads the list in `file`, one name and one size per line, and writes it as JSON "
+            "in `output_dir`, with the name of the list and the extension `.json`. A file of "
+            "that name is replaced. Problems in the list come in `diagnostics`, and one of "
+            "level `error` makes `succeeded` false. Nothing is written after an error response "
+            "or when `succeeded` is false: a file from an earlier call stays as it was.",
+            build_items,
+            BUILD_PARAMS,
+            BUILD_RESULT,
+            ["PATH_NOT_FOUND", "PATH_NOT_USABLE"],
+            ["reads_filesystem", "writes_filesystem"],
+            True,
+        ),
     )
 }
 
@@ -1517,6 +1779,51 @@ def examples(name: str) -> list[dict[str, Any]]:
                 "params": {"name": "alpha", "size": 1},
                 "error": {"status": "ALREADY_EXISTS", "reason": "ITEM_ALREADY_EXISTS"},
                 "vary": [],
+            },
+        ],
+        "items.build": [
+            {
+                "description": "A list with no problem.",
+                "params": {
+                    "source_dir": "/home/ana/parts",
+                    "file": "list.txt",
+                    "output_dir": "/home/ana/build",
+                },
+                "result": {
+                    "succeeded": True,
+                    "diagnostics": sarif_log([], "en"),
+                    "files": [{"path": "list.json", "base": "output_dir", "kind": "item_list"}],
+                },
+                "vary": [],
+                "runs_in_ci": False,
+            },
+            {
+                "description": "A list whose second line has a size that is not a number.",
+                "params": {
+                    "source_dir": "/home/ana/parts",
+                    "file": "broken.txt",
+                    "output_dir": "/home/ana/build",
+                },
+                "result": {
+                    "succeeded": False,
+                    "diagnostics": sarif_log(
+                        [
+                            sarif_result(
+                                "ITM002",
+                                "error",
+                                "en",
+                                {"uri": "broken.txt", "uriBaseId": "source_dir"},
+                                2,
+                                6,
+                                "x",
+                            )
+                        ],
+                        "en",
+                    ),
+                    "files": [],
+                },
+                "vary": [],
+                "runs_in_ci": False,
             },
         ],
     }
