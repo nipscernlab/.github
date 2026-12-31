@@ -60,9 +60,10 @@ jobs:
       - name: Run the conformance cases against the example program
         run: python3 api/run_cases.py --program example -- python3 api/example.py serve --stdio
 
-      - name: Run them again for a program without idempotency keys
+      - name: Run them again for a program without idempotency keys and events
         env:
           EXAMPLE_IDEMPOTENCY: "off"
+          EXAMPLE_EVENTS: "off"
         run: python3 api/run_cases.py --program example -- python3 api/example.py serve --stdio
 
   code-style:

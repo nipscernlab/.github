@@ -18,7 +18,7 @@ ruff check --config templates/code-style/ruff.toml api
 ruff format --check --config templates/code-style/ruff.toml api
 python api/test_example.py
 python api/run_cases.py --program example -- python api/example.py serve --stdio
-EXAMPLE_IDEMPOTENCY=off python api/run_cases.py --program example -- python api/example.py serve --stdio
+EXAMPLE_IDEMPOTENCY=off EXAMPLE_EVENTS=off python api/run_cases.py --program example -- python api/example.py serve --stdio
 ```
 
 They are green before every push. CI pins the version of each tool in its workflow files, and the CI result is the one that counts.

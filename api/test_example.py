@@ -2,8 +2,8 @@
 """The tests of the example program that no conformance case can hold.
 
 A case can only call the APIs every program has. The rules on work that ends badly,
-diagnostics, files and paths (sections 6 and 11.1), the exit code 3 (section 17) and a call
-refused at step 18 (section 13) need an API of the program itself.
+diagnostics, files and paths (sections 6 and 11.1), the exit code 3 (section 17), a call
+refused at step 18 (section 13) and events (section 21) need an API of the program itself.
 
     python api/test_example.py
 
@@ -12,11 +12,14 @@ Needs Python 3.11 or later and nothing else.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import uuid
 from pathlib import Path
@@ -224,6 +227,132 @@ class RefusedAtStep18(Case):
         self.assertFalse(message["result"]["meta"]["replayed"])
 
 
+class Events(Case):
+    PROGRESS = "items.build_progressed"
+    CREATED = "items.item_created"
+
+    def session(self, *calls: tuple[str, dict[str, Any]]) -> list[dict[str, Any]]:
+        """The lines of one session, in order, each checked by the rules of the runner."""
+        output = io.BytesIO()
+        session = example.Session(output)
+        for number, (method, params) in enumerate(calls, 1):
+            request = {"jsonrpc": "2.0", "id": number, "method": method, "params": params}
+            example.handle(json.dumps(request).encode("utf-8"), session=session)
+        session.close()
+        lines = output.getvalue().split(b"\n")[:-1]
+        events = [line for line in lines if run_cases.is_event(line)]
+        run_cases.check_events(events, "example", list(example.EVENTS))
+        for line in lines:
+            if line not in events:
+                run_cases.check_response(line, "example")
+        return [json.loads(line) for line in lines]
+
+    def subscribe(self, *types: str) -> tuple[str, dict[str, Any]]:
+        return "example.subscribe", {"types": list(types)}
+
+    def types(self, lines: list[dict[str, Any]]) -> list[str]:
+        return [line["params"]["type"] for line in lines if "method" in line]
+
+    def test_progress_comes_in_order_and_before_the_response(self) -> None:
+        self.source("list.txt", "bolt 5\n" * 200)
+        build = ("items.build", self.params("list.txt"))
+        lines = self.session(self.subscribe(self.PROGRESS), build)
+        events = [line["params"] for line in lines[1:-1]]
+        self.assertEqual([one["data"]["percent"] for one in events], list(range(10, 100, 10)))
+        self.assertEqual([one["id"] for one in events], [str(n) for n in range(1, 10)])
+        self.assertEqual({one["data"]["request_id"] for one in events}, {2})
+        self.assertEqual(lines[-1]["id"], 2)
+
+    def test_no_event_without_a_subscription(self) -> None:
+        self.source("list.txt", "bolt 5\n" * 200)
+        lines = self.session(("items.build", self.params("list.txt")))
+        self.assertEqual(len(lines), 1)
+
+    def test_only_the_types_asked_for_are_sent(self) -> None:
+        self.source("list.txt", "bolt 5\n" * 200)
+        lines = self.session(
+            self.subscribe(self.CREATED),
+            ("items.build", self.params("list.txt")),
+            ("items.create", {"name": "gamma", "size": 1}),
+        )
+        self.assertEqual(self.types(lines), [self.CREATED])
+
+    def test_an_empty_array_ends_the_subscription(self) -> None:
+        lines = self.session(
+            self.subscribe(self.CREATED),
+            self.subscribe(),
+            ("items.create", {"name": "gamma", "size": 1}),
+        )
+        self.assertEqual(self.types(lines), [])
+
+    def test_a_refused_subscription_changes_nothing(self) -> None:
+        lines = self.session(
+            self.subscribe(self.CREATED),
+            self.subscribe("items.item_create"),
+            ("items.create", {"name": "gamma", "size": 1}),
+        )
+        data = lines[1]["error"]["data"]
+        self.assertEqual(data["reason"], "EVENT_TYPE_NOT_FOUND")
+        self.assertEqual(data["details"][0]["suggestions"], [self.CREATED])
+        self.assertEqual(self.types(lines), [self.CREATED])
+
+    def test_each_session_has_its_own_source_and_starts_empty(self) -> None:
+        first = self.session(
+            self.subscribe(self.CREATED), ("items.create", {"name": "gamma", "size": 1})
+        )
+        second = self.session(
+            self.subscribe(self.CREATED), ("items.create", {"name": "delta", "size": 1})
+        )
+        third = self.session(("items.create", {"name": "omega", "size": 1}))
+        self.assertNotEqual(first[1]["params"]["source"], second[1]["params"]["source"])
+        self.assertEqual(second[1]["params"]["id"], "1")
+        self.assertEqual(self.types(third), [])
+
+    def test_a_full_queue_drops_events_and_leaves_a_gap(self) -> None:
+        reached, release = threading.Event(), threading.Event()
+
+        class Slow(io.BytesIO):
+            def write(self, data: Any) -> int:
+                reached.set()
+                release.wait(10)
+                return super().write(data)
+
+        output = Slow()
+        session = example.Session(output)
+        session.types = {self.CREATED}
+        call = example.Call(session)
+        call.request_id = 1
+        with mock.patch.dict(example.LIMITS, {"max_queued_events": 2}):
+            call.emit(self.CREATED, name="a")
+            self.assertTrue(reached.wait(10))
+            for name in ("b", "c", "d"):
+                call.emit(self.CREATED, name=name)
+            release.set()
+            while session.waiting:
+                time.sleep(0.001)
+            call.emit(self.CREATED, name="e")
+        session.respond(call, b"{}")
+        session.close()
+        lines = [json.loads(line) for line in output.getvalue().split(b"\n")[:-1]]
+        self.assertEqual([one["params"]["id"] for one in lines[:-1]], ["1", "2", "5"])
+        self.assertEqual(lines[-1], {})
+
+    def test_no_event_of_a_call_comes_after_its_response(self) -> None:
+        output = io.BytesIO()
+        session = example.Session(output)
+        session.types = {self.CREATED}
+        call = example.Call(session)
+        session.respond(call, b"{}")
+        call.emit(self.CREATED, name="late")
+        session.close()
+        self.assertEqual(output.getvalue(), b"{}\n")
+
+    def test_the_command_line_has_no_session(self) -> None:
+        message, exit_code = self.call("example.subscribe", {"types": []})
+        self.assertEqual(message["error"]["data"]["reason"], "EVENTS_NOT_ON_TRANSPORT")
+        self.assertEqual(exit_code, 19)
+
+
 class Runner(unittest.TestCase):
     """The runner refuses an outcome that breaks section 6 or 11.1."""
 
@@ -261,6 +390,32 @@ class Runner(unittest.TestCase):
         data = self.data()
         del data["diagnostics"]["runs"][0]["columnKind"]
         self.refuse(data, "columnKind")
+
+    def event(self, number: str, **more: Any) -> bytes:
+        event = {
+            "specversion": "1.0",
+            "id": number,
+            "source": "/example/5b0c6f1e9a7d4c32",
+            "type": "items.item_created",
+            "time": "2026-12-31T15:04:05.000123Z",
+            "data": {"request_id": 1, "name": "bolt"},
+            **more,
+        }
+        message = {"jsonrpc": "2.0", "method": "example.event", "params": event}
+        return json.dumps(message).encode("ascii")
+
+    def test_events_must_come_in_order_and_be_declared(self) -> None:
+        types = list(example.EVENTS)
+        run_cases.check_events([self.event("1"), self.event("3")], "example", types)
+        for lines, text in (
+            ([self.event("2"), self.event("2")], "order"),
+            ([self.event("0")], "decimal"),
+            ([self.event("1", type="items.item_lost")], "no event"),
+            ([self.event("1", source="/example")], "source"),
+            ([self.event("1", more=1)], "in this order"),
+        ):
+            with self.subTest(text), self.assertRaisesRegex(run_cases.Failure, text):
+                run_cases.check_events(lines, "example", types)
 
     def test_the_schema_must_require_the_members(self) -> None:
         schema = {**example.BUILD_RESULT, "required": ["succeeded", "files"]}

@@ -93,6 +93,8 @@ MANIFEST = [
     "$defs",
     "apis",
 ]
+EVENT = ["specversion", "id", "source", "type", "time", "data"]
+EVENT_ENTRY = ["type", "version", "summary", "description", "data"]
 CAPABILITIES = ["notifications", "batch", "cancellation", "idempotency", "transports", "limits"]
 LIMITS = [
     "max_request_bytes",
@@ -310,6 +312,53 @@ def check_response(line: bytes, program: str) -> dict[str, Any]:
     return message
 
 
+def is_event(line: bytes) -> bool:
+    """Section 21.2: an event has `method` and no `id`."""
+    try:
+        message = json.loads(line.decode("utf-8"))
+    except ValueError:
+        return False
+    return isinstance(message, dict) and "method" in message and "id" not in message
+
+
+def check_events(lines: list[bytes], program: str, types: list[str]) -> None:
+    """Sections 21.2 and 21.3: the form of each event of a session, and their order."""
+    last, source = 0, None
+    for line in lines:
+        message = json.loads(line.decode("utf-8"))
+        need(
+            list(message) == ["jsonrpc", "method", "params"] and message["jsonrpc"] == "2.0",
+            "an event must have `jsonrpc`, `method` and `params`",
+        )
+        need(message["method"] == f"{program}.event", f"the method must be `{program}.event`")
+        event = message["params"]
+        need(
+            isinstance(event, dict) and list(event) == EVENT,
+            f"the `params` of an event must have {EVENT}, in this order",
+        )
+        need(event["specversion"] == "1.0", '`specversion` must be "1.0"')
+        number = event["id"]
+        need(
+            isinstance(number, str) and re.fullmatch(r"[1-9][0-9]*", number) is not None,
+            "the `id` of an event must be a decimal number from 1 up, as a string",
+        )
+        need(int(number) > last, "events must come in the order of their `id`, each once")
+        last = int(number)
+        need(
+            isinstance(event["source"], str)
+            and re.fullmatch(f"/{program}/[0-9a-f]{{16}}", event["source"]) is not None,
+            f"`source` must be `/{program}/` and 16 hexadecimal characters",
+        )
+        need(source in (None, event["source"]), "`source` must not change in a session")
+        source = event["source"]
+        need(event["type"] in types, f"the manifest has no event `{event['type']}`")
+        need(
+            isinstance(event["time"], str) and TIMESTAMP.fullmatch(event["time"]) is not None,
+            "`time` must have the format of `started_at`",
+        )
+        need(isinstance(event["data"], dict), "the `data` of an event must be an object")
+
+
 def check_reason(reason: Any) -> None:
     need(
         isinstance(reason, str) and REASON.fullmatch(reason) is not None and len(reason) <= 63,
@@ -324,6 +373,7 @@ def check_reason(reason: Any) -> None:
 
 class Program:
     def __init__(self, name: str, command: list[str], timeout: float) -> None:
+        self.events: list[str] = []
         self.name = name
         self.command = command
         self.timeout = timeout
@@ -342,7 +392,12 @@ class Program:
         need(done.returncode == 0, f"the session must end with exit code 0, not {done.returncode}")
         output = done.stdout
         need(output == b"" or output.endswith(b"\n"), "every response line must end with `\\n`")
-        found = output.split(b"\n")[:-1]
+        found, events = [], []
+        for line in output.split(b"\n")[:-1]:
+            (events if is_event(line) else found).append(line)
+        subscribed = any(f"{self.name}.subscribe".encode() in line for line in lines)
+        need(not events or subscribed, "an event came in a session that did not subscribe")
+        check_events(events, self.name, self.events)
         need(
             len(found) == len(lines),
             f"{len(lines)} lines were sent and {len(found)} came back: one response per line",
@@ -373,9 +428,10 @@ def semver(value: Any, what: str) -> tuple[int, int, int]:
 
 def check_manifest(manifest: Any, program: str) -> None:
     need(isinstance(manifest, dict), "the manifest must be an object")
+    wanted_members = MANIFEST + ["events"] * ("events" in manifest)
     need(
-        list(manifest) == MANIFEST,
-        f"the manifest must have {MANIFEST}, in this order, and has {list(manifest)}",
+        list(manifest) == wanted_members,
+        f"the manifest must have {wanted_members}, in this order, and has {list(manifest)}",
     )
     need(
         manifest["$schema"] == "https://json-schema.org/draft/2020-12/schema",
@@ -389,7 +445,10 @@ def check_manifest(manifest: Any, program: str) -> None:
     capabilities = manifest["capabilities"]
     need(isinstance(capabilities, dict), "`capabilities` must be an object")
     starts_with(capabilities, CAPABILITIES, "`capabilities`")
-    need(capabilities["notifications"] is False, "`capabilities.notifications` must be false")
+    need(
+        capabilities["notifications"] is ("events" in manifest),
+        "`capabilities.notifications` must be true when the manifest has `events`, and only then",
+    )
     need(capabilities["batch"] is False, "`capabilities.batch` must be false")
     cancellation = capabilities["cancellation"]
     wanted = (
@@ -471,6 +530,44 @@ def check_manifest(manifest: Any, program: str) -> None:
             check_api(api, manifest, catalogue)
         except Failure as failure:
             raise Failure(f"{api.get('name')}: {failure}") from None
+    need(
+        (f"{program}.subscribe" in names) is ("events" in manifest),
+        f"`{program}.subscribe` must be an API when the program offers events, and only then",
+    )
+    need(f"{program}.event" not in names, f"`{program}.event` is the method of the events")
+    if "events" in manifest:
+        need(
+            is_int(limits.get("max_queued_events")) and limits["max_queued_events"] > 0,
+            "the limit `max_queued_events` must be an integer",
+        )
+        check_event_entries(manifest["events"])
+
+
+def check_event_entries(events: Any) -> None:
+    """Section 21.4: what the manifest says about each type of event."""
+    need(isinstance(events, list) and events, "`events` must be an array with one entry per type")
+    for one in events:
+        need(
+            isinstance(one, dict) and list(one) == EVENT_ENTRY,
+            f"an entry of `events` must have {EVENT_ENTRY}, in this order",
+        )
+        need(
+            isinstance(one["type"], str) and METHOD.fullmatch(one["type"]) is not None,
+            "the type of an event must have the form of section 9",
+        )
+        semver(one["version"], f"the version of {one['type']}")
+        summary = one["summary"]
+        need(
+            isinstance(summary, str) and summary and not summary.endswith("."),
+            "the summary of an event must be one line with no full stop",
+        )
+        need(isinstance(one["description"], str) and one["description"], "`description` is empty")
+        need(
+            isinstance(one["data"], dict) and one["data"].get("type") == "object",
+            "the `data` of an event must have an object schema",
+        )
+    types = [one["type"] for one in events]
+    need(types == sorted(set(types)), "`events` must be sorted by type, each once")
 
 
 def check_api(api: dict[str, Any], manifest: dict[str, Any], catalogue: dict[str, str]) -> None:
@@ -801,6 +898,7 @@ def main() -> int:
     def read_manifest() -> None:
         manifest.update(program.call(f"{program.name}.manifest"))
         check_manifest(manifest, program.name)
+        program.events = [one["type"] for one in manifest.get("events", [])]
 
     if not report("the manifest, sections 9 and 10", read_manifest):
         print("The manifest could not be read or is not valid, so no case was run.")
@@ -812,6 +910,7 @@ def main() -> int:
         )
     accepted = manifest["capabilities"]["idempotency"]["accepted"]
     offered = {"idempotency" if accepted else "no_idempotency"}
+    offered.add("events" if manifest["capabilities"]["notifications"] else "no_events")
     seen: set[str] = set()
     for case in document["cases"]:
         if case["id"] in seen:
