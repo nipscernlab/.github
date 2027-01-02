@@ -15,7 +15,8 @@ Everyone works on a branch named `<login>/<topic>`. The organization owners crea
 1. Create the branch from an up-to-date `main`.
 2. Make the change, with its tests and with every document it affects updated in the same branch.
 3. Run the repository's local check command, listed in its `AGENTS.md`, until it passes.
-4. Push the branch and open a pull request against `main` of the repository.
+4. Push the branch and open a draft pull request against `main` of the repository.
+5. Have the change audited by someone who did not write it, as section 11 of the [guidelines](GUIDELINES.md) says. When the audit is clean, mark the pull request ready for review.
 
 A pull request from a fork runs CI without the repository secrets, so a check that needs one does not run on it; the owner who reviews it knows which.
 
@@ -30,6 +31,7 @@ A pull request describes what changed, why, and how it was tested. It links the 
 Only the organization owners merge. A pull request is merged when:
 
 - every required CI check passes;
+- its audit is clean, as section 11 of the [guidelines](GUIDELINES.md) says;
 - the organization owner named in the repository `CODEOWNERS` has reviewed it, for contributors who are not organization owners;
 - the documentation describes the change, in English, and in Portuguese where the repository keeps a translation.
 
