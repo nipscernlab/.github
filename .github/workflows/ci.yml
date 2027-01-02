@@ -5,7 +5,8 @@ name: CI
 # Conventional Commits, the workflow files themselves, and the Markdown files.
 # The first and the last go through the same reusable workflows the other
 # repositories call. It also holds the API standard, so the conformance cases
-# run against the example program.
+# run against the example program. No Verilog lives here, so the Verilog job of
+# the code style workflow is tested on small repositories made for it.
 
 on:
   pull_request:
@@ -51,8 +52,8 @@ jobs:
         env:
           RUFF: 0.17.8
         run: |
-          pipx run "ruff==${RUFF}" check --config templates/code-style/ruff.toml api
-          pipx run "ruff==${RUFF}" format --check --config templates/code-style/ruff.toml api
+          pipx run "ruff==${RUFF}" check --config templates/code-style/ruff.toml api .github/scripts
+          pipx run "ruff==${RUFF}" format --check --config templates/code-style/ruff.toml api .github/scripts
 
       - name: Run the conformance cases against the example program
         run: python3 api/run_cases.py --program example -- python3 api/example.py serve --stdio
@@ -67,6 +68,17 @@ jobs:
     uses: ./.github/workflows/code-style.yml
     with:
       markdown: true
+
+  verilog-style:
+    name: Verilog code style
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run the Verilog steps of code-style.yml on test files
+        run: python3 .github/scripts/check_verilog_style.py
 
   rule-commits:
     name: Rule commit types
