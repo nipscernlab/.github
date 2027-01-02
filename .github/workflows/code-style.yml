@@ -100,10 +100,12 @@ jobs:
           rm "$archive"
           echo "$RUNNER_TEMP/verible" >> "$GITHUB_PATH"
 
+      # It takes more than one file only with --inplace; with --verify it still
+      # only checks, and rewrites nothing.
       - name: verible-verilog-format
         run: |
           git ls-files -z '*.v' '*.vh' '*.sv' '*.svh' \
-            | xargs -0 -r verible-verilog-format --flagfile=verible-format.flags --verify
+            | xargs -0 -r verible-verilog-format --flagfile=verible-format.flags --inplace --verify
 
       - name: verible-verilog-lint
         run: |

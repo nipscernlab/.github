@@ -10,11 +10,12 @@ The organization owners responsible for it are named in [`CODEOWNERS`](CODEOWNER
 
 ## The checks to run
 
-There is no single command yet. These run locally what the CI in [`ci.yml`](.github/workflows/ci.yml) runs, except the commit message lint and `actionlint`, which run on the pull request:
+There is no single command yet. These run locally what the CI in [`ci.yml`](.github/workflows/ci.yml) runs, except the commit message lint, `actionlint` and the test of the Verilog steps, which run on the pull request:
 
 ```bash
 npx --yes markdownlint-cli2 "**/*.md"
-ruff check --config templates/code-style/ruff.toml api
+ruff format --check --config templates/code-style/ruff.toml .github/scripts
+ruff check --config templates/code-style/ruff.toml api .github/scripts
 ruff format --check --config templates/code-style/ruff.toml api
 python api/run_cases.py --program example -- python api/example.py serve --stdio
 EXAMPLE_IDEMPOTENCY=off python api/run_cases.py --program example -- python api/example.py serve --stdio
